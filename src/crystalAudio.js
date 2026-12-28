@@ -12,8 +12,8 @@ const SRC = 'assets/sfx/crystal_open.wav';
 const START_AT = 0.52;
 const SKIP_AT = 2.72;
 const SKIP_RATE = 1;
-const FADE_IN_SEC = 1.6;
-const FADE_IN_POW = 3.5;
+const FADE_IN_SEC = 1.4;
+const FADE_IN_POW = 2.2;
 const FADE_CURVE = Float32Array.from({ length: 64 }, (_, i) => Math.pow(i / 63, FADE_IN_POW));
 
 let audio = null;
