@@ -12,7 +12,9 @@ const SRC = 'assets/sfx/crystal_open.wav';
 const START_AT = 0.52;
 const SKIP_AT = 2.72;
 const SKIP_RATE = 1;
-const FADE_IN_SEC = 1.2;
+const FADE_IN_SEC = 1.6;
+const FADE_IN_POW = 3.5;
+const FADE_CURVE = Float32Array.from({ length: 64 }, (_, i) => Math.pow(i / 63, FADE_IN_POW));
 
 let audio = null;
 let ctx = null;
@@ -123,8 +125,7 @@ function startWeb(from, rate, fadeIn = false) {
   const now = ctx.currentTime;
   gain.gain.cancelScheduledValues(now);
   if (fadeIn) {
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(1, now + FADE_IN_SEC);
+    gain.gain.setValueCurveAtTime(FADE_CURVE, now, FADE_IN_SEC);
   } else {
     gain.gain.setValueAtTime(1, now);
   }
@@ -165,7 +166,7 @@ function startEl(from, rate, fadeIn = false) {
     const step = () => {
       if (!active || skipped) { cancelElFade(); return; }
       const k = Math.min(1, (performance.now() - t0) / (FADE_IN_SEC * 1000));
-      try { a.volume = k; } catch {}
+      try { a.volume = Math.pow(k, FADE_IN_POW); } catch {}
       if (k < 1) elFadeRaf = requestAnimationFrame(step);
       else elFadeRaf = 0;
     };
