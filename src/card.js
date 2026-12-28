@@ -54,6 +54,8 @@ export class Card extends Container {
     this.rar = RARITY[hero.rarity];
     this.shared = shared;
     this.onFlash = onFlash;
+    this.onAppear = null;  // вызывается один раз, когда карта начинает появляться на сетке
+    this.appeared = false;
     this.t = 0;
     this.started = false;
     this.flashed = false;
@@ -367,6 +369,10 @@ export class Card extends Container {
     }
     this.visible = this.t >= 0;
     if (!this.visible) return;
+    if (!this.appeared) {
+      this.appeared = true;
+      this.onAppear?.(this);
+    }
     this.animate(dt);
     this.updateHiresScan(dt);
     this.label.y = (CARD_H / 2) * this.body.scale.y + this.labelGap;

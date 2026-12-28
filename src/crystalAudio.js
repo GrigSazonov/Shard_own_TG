@@ -51,6 +51,11 @@ function ensureAudio() {
   return audio;
 }
 
+/** Общий AudioContext (его же использует звук появления карт, src/cardAudio.js). */
+export function getCrystalAudioContext() {
+  return ensureCtx();
+}
+
 function ensureCtx() {
   if (ctx) return ctx;
   const AC = window.AudioContext || window.webkitAudioContext;

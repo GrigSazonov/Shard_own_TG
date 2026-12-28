@@ -10,6 +10,7 @@ import { CrystalEffect } from './crystalEffect.js';
 import { CrystalRedEffect } from './crystalRedEffect.js';
 import { CrystalVoidEffect } from './crystalVoidEffect.js';
 import { preloadCrystalAudio, unlockCrystalAudio, playCrystalAudio, skipCrystalAudio, stopCrystalAudio } from './crystalAudio.js';
+import { preloadCardAppearAudio, playCardAppearAudio } from './cardAudio.js';
 import { initTelegram, hapticImpact, createCloudSync, supportsFullscreen, isFullscreen, setFullscreen, onFullscreenChange } from './telegram.js';
 import { createSettingsDrawer } from './settingsDrawer.js';
 import { CARD_W, CARD_H, DEFAULT_BG, mixColor, makeSparkTexture, makeRayTexture, makeGlowTexture, makeSpikeTexture, makeDissolveMap } from './art.js';
@@ -393,6 +394,7 @@ async function boot() {
         zoomJustOpened = true;
         zoomOpen(card);
       });
+      card.onAppear = playCardAppearAudio;
       cardLayer.addChild(card);
       return card;
     });
@@ -632,6 +634,10 @@ async function boot() {
     else if (canSkip()) skip();
   });
   preloadCrystalAudio();
+  preloadCardAppearAudio();
+  // Любой первый жест пользователя разблокирует общий AudioContext (в т.ч. открытие по пробелу).
+  window.addEventListener('pointerdown', unlockCrystalAudio, { capture: true });
+  window.addEventListener('keydown', unlockCrystalAudio, { capture: true });
   // Предзагружаем текстуры всех трёх кристаллов и осколков в фоне сразу на старте,
   // чтобы первое вскрытие не ждало скачивания PNG и не рассинхронизировалось со звуком.
   Promise.allSettled([crystalVfx.load(), crystalRedVfx.load(), crystalVoidVfx.load()]);
