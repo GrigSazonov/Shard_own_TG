@@ -1,0 +1,11 @@
+{
+  "welcomeText": "Добро пожаловать в Shard Own Legends!",
+  "rows": [
+    [
+      { "text": "Группа", "url": "https://t.me/telegram" },
+      { "text": "Новости", "url": "https://t.me/telegram" },
+      { "text": "Гайд", "url": "https://t.me/telegram" },
+      { "text": "Связь", "url": "https://t.me/telegram" }
+    ]
+  ]
+}

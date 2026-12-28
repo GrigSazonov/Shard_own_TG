@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Raid Shard own Legends</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="ui">
+      <div id="stats"></div>
+      <div id="shards">
+        <button id="set1" class="set">Набор-1</button>
+        <button id="set2" class="set">Набор-2</button>
+      </div>
+      <div id="buttons">
+        <label class="toggle"><input type="checkbox" id="double" /> 2x ивент</label>
+        <div id="crystal-buttons">
+          <button id="test-crystal-vfx" class="test-vfx">VFX Жёлт</button>
+          <button id="test-crystal-red-vfx" class="test-vfx test-vfx-red">VFX Красн</button>
+          <button id="test-crystal-void-vfx" class="test-vfx test-vfx-void">VFX Войд</button>
+        </div>
+        <label class="toggle" id="fullscreen-wrap" hidden><input type="checkbox" id="fullscreen" /> На весь экран</label>
+      </div>
+    </div>
+    <div id="collection" hidden>
+      <div class="col-sheet">
+        <div class="col-tongue" aria-hidden="true">Коллекция</div>
+        <div class="col-panel">
+          <div class="col-head">
+            <button id="col-reset" class="col-reset" title="Очистить коллекцию">Сбросить</button>
+            <h2>Коллекция</h2>
+            <span id="col-progress"></span>
+            <div id="col-filters"></div>
+            <button id="col-close" class="col-close" aria-label="Закрыть">✕</button>
+          </div>
+          <div id="col-grid"></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,237 @@
+// Звук открытия кристалла (crystal_opening.wav) для всех трёх VFX кристаллов.
+//
+// Тайминг файла: 0–0.666 с — цифровая тишина, затем щелчки/нагнетание,
+// кульминация (взрыв) с пиком на 2.840 с, хвост до 3.717 с.
+// Визуальный взрыв кристалла — на buildupEnd = 2.3 с.
+// Поэтому воспроизведение стартует с START_AT = 2.840 − 2.3 = 0.540 с (это ещё тишина,
+// ничего слышимого не обрезается), и пик взрыва звука попадает ровно на визуальный взрыв.
+// При скипе кликом звук перематывается на SKIP_AT (чуть раньше начала кульминации, ~2.70 с)
+// и ускоряется до SKIP_RATE, как и сама анимация (timeScale = 2).
+
+const SRC = 'assets/sfx/crystal_open.wav';
+const START_AT = 0.52;
+const SKIP_AT = 2.72;
+const SKIP_RATE = 1;
+
+let audio = null;
+let ctx = null;
+let buffer = null;
+let bufferPromise = null;
+let source = null;
+let gain = null;
+let gen = 0;
+let active = false;
+let skipped = false;
+let startedAt = 0;     // время старта текущего фрагмента (performance.now)
+let startedFrom = 0;   // позиция в файле, с которой стартовал текущий фрагмент
+let startedRate = 1;
+let pendingSkip = false;
+
+function url() {
+  return (import.meta.env.BASE_URL || './') + SRC;
+}
+
+function ensureAudio() {
+  if (audio) return audio;
+  try {
+    audio = new Audio(url());
+    audio.preload = 'auto';
+    try { audio.preservesPitch = false; } catch {}
+    try { audio.mozPreservesPitch = false; } catch {}
+    try { audio.webkitPreservesPitch = false; } catch {}
+    audio.load();
+  } catch {
+    audio = null;
+  }
+  return audio;
+}
+
+function ensureCtx() {
+  if (ctx) return ctx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try {
+    ctx = new AC();
+  } catch {
+    ctx = null;
+  }
+  return ctx;
+}
+
+function loadBuffer() {
+  const c = ensureCtx();
+  if (!c || bufferPromise) return bufferPromise;
+  bufferPromise = fetch(url())
+    .then((r) => r.arrayBuffer())
+    .then((ab) => new Promise((resolve, reject) => {
+      // callback-форма работает и в старых WebView
+      const p = c.decodeAudioData(ab, resolve, reject);
+      if (p && typeof p.then === 'function') p.then(resolve, reject);
+    }))
+    .then((buf) => { buffer = buf; return buf; })
+    .catch(() => { bufferPromise = null; return null; });
+  return bufferPromise;
+}
+
+/** Предзагрузка: декодируем в AudioBuffer (если есть Web Audio), иначе греем <audio>. */
+export function preloadCrystalAudio() {
+  ensureAudio();
+  return loadBuffer() || Promise.resolve(null);
+}
+
+/** Разблокировка AudioContext синхронно в обработчике клика пользователя (важно для мобильных WebView). */
+export function unlockCrystalAudio() {
+  ensureAudio();
+  const c = ensureCtx();
+  if (c && c.state !== 'running') {
+    try {
+      const p = c.resume();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {}
+  }
+  loadBuffer();
+}
+
+function webAudioReady() {
+  return !!(ctx && buffer && ctx.state === 'running');
+}
+
+function stopSource() {
+  if (source) {
+    try { source.onended = null; source.stop(); } catch {}
+    try { source.disconnect(); } catch {}
+    source = null;
+  }
+}
+
+function position() {
+  if (!active) return 0;
+  return startedFrom + ((performance.now() - startedAt) / 1000) * startedRate;
+}
+
+function startWeb(from, rate) {
+  stopSource();
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.playbackRate.value = rate;
+  if (!gain) {
+    gain = ctx.createGain();
+    gain.connect(ctx.destination);
+  }
+  gain.gain.cancelScheduledValues(ctx.currentTime);
+  gain.gain.setValueAtTime(1, ctx.currentTime);
+  src.connect(gain);
+  src.start(0, Math.max(0, Math.min(from, buffer.duration - 0.01)));
+  source = src;
+  startedAt = performance.now();
+  startedFrom = from;
+  startedRate = rate;
+}
+
+function startEl(from, rate) {
+  const a = ensureAudio();
+  if (!a) return;
+  try { a.pause(); } catch {}
+  try { a.playbackRate = rate; } catch {}
+  const apply = () => { try { a.currentTime = from; } catch {} };
+  if (a.readyState >= 1) apply();
+  else a.addEventListener('loadedmetadata', apply, { once: true });
+  try {
+    const p = a.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch {}
+  startedAt = performance.now();
+  startedFrom = from;
+  startedRate = rate;
+}
+
+function startFrom(from, rate) {
+  if (webAudioReady()) startWeb(from, rate);
+  else startEl(from, rate);
+}
+
+/** Запуск звука вместе со стартом анимации кристалла. Вызывать синхронно из обработчика клика. */
+export function playCrystalAudio() {
+  const myGen = ++gen;
+  active = true;
+  skipped = false;
+  pendingSkip = false;
+  stopSource();
+  if (audio) { try { audio.pause(); } catch {} }
+
+  const c = ensureCtx();
+  if (c && c.state !== 'running') {
+    try {
+      const p = c.resume();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {}
+  }
+
+  if (webAudioReady()) {
+    startWeb(START_AT, 1);
+    return;
+  }
+  if (c) {
+    // Ждём resume() и декодирование буфера (обычно <20 мс), с фолбэком на <audio>.
+    const resumeP = c.state === 'running' ? Promise.resolve() : Promise.resolve(c.resume()).catch(() => {});
+    const bufP = buffer ? Promise.resolve(buffer) : (loadBuffer() || Promise.resolve(null));
+    const fallbackTimer = setTimeout(() => {
+      if (myGen !== gen || !active || source) return;
+      startEl(pendingSkip ? SKIP_AT : START_AT, pendingSkip ? SKIP_RATE : 1);
+    }, 180);
+    Promise.all([resumeP, bufP]).then(() => {
+      if (myGen !== gen || !active) return;
+      clearTimeout(fallbackTimer);
+      if (source || (audio && !audio.paused)) return;
+      if (webAudioReady()) startWeb(pendingSkip ? SKIP_AT : START_AT, pendingSkip ? SKIP_RATE : 1);
+      else startEl(pendingSkip ? SKIP_AT : START_AT, pendingSkip ? SKIP_RATE : 1);
+    });
+    return;
+  }
+  startEl(START_AT, 1);
+}
+
+/** Скип кликом: перемотка к взрыву и ускорение хвоста, как у визуала. */
+export function skipCrystalAudio() {
+  if (!active || skipped) return;
+  skipped = true;
+  pendingSkip = true;
+  const pos = position();
+  const from = pos < SKIP_AT ? SKIP_AT : pos;
+  if (source) {
+    startWeb(from, SKIP_RATE);
+  } else if (audio && !audio.paused) {
+    startEl(from, SKIP_RATE);
+  }
+  // иначе звук ещё не стартовал (ждёт декодирования) — pendingSkip учтётся при старте
+}
+
+/** Остановка и сброс (stop/отмена анимации, перезапуск). Короткий фэйд, чтобы не было щелчка. */
+export function stopCrystalAudio() {
+  gen++;
+  active = false;
+  skipped = false;
+  pendingSkip = false;
+  if (source && ctx && gain) {
+    const s = source;
+    source = null;
+    try {
+      const now = ctx.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(0, now + 0.04);
+      s.onended = null;
+      s.stop(now + 0.05);
+      setTimeout(() => { try { s.disconnect(); } catch {} }, 120);
+    } catch {
+      try { s.stop(); } catch {}
+    }
+  } else {
+    stopSource();
+  }
+  if (audio) {
+    try { audio.pause(); } catch {}
+    try { audio.playbackRate = 1; } catch {}
+    try { audio.currentTime = 0; } catch {}
+  }
+}

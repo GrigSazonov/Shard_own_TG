@@ -1,0 +1,17 @@
+{
+  "name": "raid-shard-own-legends-tg",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "pixi.js": "^8.23.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+bot/.env
+*.local
+*.log
+cloudflared.exe
+_backup_*/
+/audio_no_music_v2.wav
+/Crystal_open.wav
+/crystal_opening.wav
