@@ -2,6 +2,8 @@ const BG_COLOR = '#03070b';
 const CHUNK_SIZE = 3800;
 const META_KEY = 'rc_meta';
 const CHUNK_PREFIX = 'rc_';
+// Bumped by the one-time collection reset; cloud copies with an older value are discarded on load.
+export const COLLECTION_RESET_VERSION = 1;
 
 function getTg() {
   return typeof window !== 'undefined' ? window.Telegram?.WebApp || null : null;
@@ -213,7 +215,7 @@ export function createCloudSync(heroes) {
         for (const k of keys) combined += chunks?.[k] || '';
       }
       const parsed = decodeCollection(combined, idxToSlug);
-      onMerge(parsed, { set: meta?.set, shard: meta?.shard });
+      onMerge(parsed, { set: meta?.set, shard: meta?.shard, reset: Number(meta?.reset) || 0 });
     } catch {
       // CloudStorage unavailable or empty — localStorage remains source of truth
     }
@@ -231,7 +233,7 @@ export function createCloudSync(heroes) {
           chunks.push(encoded.slice(i, i + CHUNK_SIZE));
         }
         await Promise.all(chunks.map((chunk, i) => cloudSetItem(`${CHUNK_PREFIX}${i}`, chunk)));
-        const meta = JSON.stringify({ v: 1, n: chunks.length, set: setId, shard: shardId });
+        const meta = JSON.stringify({ v: 1, n: chunks.length, set: setId, shard: shardId, reset: COLLECTION_RESET_VERSION });
         await cloudSetItem(META_KEY, meta);
         lastMetaChunks = chunks.length;
       } catch {

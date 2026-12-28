@@ -4,6 +4,8 @@ import { RARITY } from './card.js';
 import { setBackButton } from './telegram.js';
 
 const STORE = 'raid-collection';
+const ACH_EPICS_KEY = 'raid-ach-all-epics';
+const ACH_BANNER_MS = 4500;
 const TIER = {
   mythical: { label: 'Мифик', color: '#ff4a3d', order: 0 },
   legendary: { label: 'Лега', color: '#ffb21e', order: 1 },
@@ -27,10 +29,20 @@ function load() {
 }
 
 /**
+ * True when every epic-tier hero of the library is present in the owned box ({ key: count }).
+ * The epic list is taken from the pool, so it follows the library size.
+ */
+export function hasAllEpics(heroes, box) {
+  const epics = (heroes || []).filter((h) => h.tier === 'epic');
+  if (!epics.length || !box) return false;
+  return epics.every((h) => (Number(box[h.key]) || 0) > 0);
+}
+
+/**
  * Summoned heroes per hero set, persisted in localStorage (+ optional CloudStorage callback).
  * @param {{ heroesOf: (setId: string) => object[], faceOf?: () => string, onChange?: () => void, onSave?: (data: object) => void }} opts
  */
-export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange, onSave }) {
+export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange, onSave, achievementSet = '2' }) {
   const data = load();
   let filter = 'all';
   let openSet = null;
@@ -43,7 +55,10 @@ export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange
     filters: document.getElementById('col-filters'),
     close: document.getElementById('col-close'),
     reset: document.getElementById('col-reset'),
+    ach: document.getElementById('col-ach'),
   };
+  let bannerTimer = 0;
+  let bannerHideTimer = 0;
   let phase = 'closed';
   let motionTimer = 0;
   let dragging = false;
@@ -68,6 +83,7 @@ export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange
     for (const hero of heroes) box[hero.key] = (box[hero.key] || 0) + 1;
     save();
     onChange?.();
+    checkAchievements();
   }
 
   function mergeData(incoming) {
@@ -93,7 +109,79 @@ export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange
       onChange?.();
       if (phase !== 'closed') render();
     }
+    checkAchievements();
     return changed;
+  }
+
+  // ── Achievement: all epics opened ─────────────────────────────────────────
+
+  function achStored() {
+    try {
+      return localStorage.getItem(ACH_EPICS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function storeAch(earned) {
+    try {
+      if (earned) localStorage.setItem(ACH_EPICS_KEY, '1');
+      else localStorage.removeItem(ACH_EPICS_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
+  function showAchBanner() {
+    let banner = document.getElementById('ach-banner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'ach-banner';
+      banner.className = 'ach-banner';
+      banner.setAttribute('role', 'status');
+      document.body.appendChild(banner);
+    }
+    banner.innerHTML = '<span class="ach-kicker">Достижение</span><span class="ach-title">Все эпики открыты!</span>';
+    clearTimeout(bannerTimer);
+    clearTimeout(bannerHideTimer);
+    banner.hidden = false;
+    banner.classList.remove('is-out');
+    void banner.offsetWidth;
+    banner.classList.add('is-in');
+    bannerTimer = setTimeout(() => {
+      banner.classList.add('is-out');
+      bannerHideTimer = setTimeout(() => {
+        banner.hidden = true;
+        banner.classList.remove('is-in', 'is-out');
+      }, 450);
+    }, ACH_BANNER_MS);
+  }
+
+  /**
+   * Recomputes the "all epics" achievement from the current collection.
+   * The banner is shown only when the achievement becomes earned (the earned flag is persisted),
+   * and the achievement is dropped as soon as the epics are no longer all owned (e.g. after a reset).
+   */
+  function checkAchievements() {
+    const earned = hasAllEpics(heroesOf(achievementSet), data[achievementSet]);
+    if (el.ach) el.ach.hidden = !earned;
+    const was = achStored();
+    if (earned && !was) {
+      storeAch(true);
+      showAchBanner();
+    } else if (!earned && was) {
+      storeAch(false);
+    }
+    return earned;
+  }
+
+  /** Clears every set in the collection (same save path as the «Сбросить» button, so cloud sync follows). */
+  function resetAll() {
+    for (const key of Object.keys(data)) delete data[key];
+    save();
+    if (phase !== 'closed') render();
+    onChange?.();
+    checkAchievements();
   }
 
   const getData = () => data;
@@ -344,7 +432,9 @@ export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange
     save();
     render();
     onChange?.();
+    checkAchievements();
   });
+  checkAchievements();
   window.addEventListener('keydown', (e) => e.code === 'Escape' && !el.root.hidden && close());
 
   const refresh = () => {
@@ -365,6 +455,8 @@ export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange
     uniqueCount,
     mergeData,
     getData,
+    resetAll,
+    checkAchievements,
     get isOpen() { return phase !== 'closed'; },
     get isDragging() { return dragging; },
   };
