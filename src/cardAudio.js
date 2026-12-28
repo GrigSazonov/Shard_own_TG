@@ -1,7 +1,13 @@
-// Звук появления маленькой карты на сетке (card_appear.wav, ~0.33 с).
-// Играет в момент, когда карта начинает свою анимацию появления (t пересекает 0):
-// в обычной десятке — по одной, в волне после скипа кристалла — с шагом GLOW_WAVE_STEP,
-// при скипе открытия кликом — по диагоналям.
+// Звуки маленьких карт на сетке.
+//
+// card_appear.wav (~0.33 с) — обычное последовательное появление карт в десятке (по одной).
+// Громкость APPEAR_VOLUME = 0.5.
+//
+// card_reveal_click.wav (~0.041 с) — щелчок, вырезанный из конца card_appear.wav (292.6–333.3 мс).
+// Играет вместо card_appear при массовом открытии по клику:
+//   • скип открытия десятки кликом (skip() в main.js, карты по диагоналям);
+//   • волна всей десятки после скипа кристалла кликом (startWaveReveal()).
+// Карта помечается card.appearClick = true, и onAppear в main.js выбирает звук.
 //
 // Полифония: на каждое появление — свой AudioBufferSourceNode, поэтому наложения не обрывают друг друга.
 // Если несколько карт появляются в одном кадре / в пределах SAME_TICK_MS (например, две карты одной
@@ -10,61 +16,73 @@
 
 import { getCrystalAudioContext } from './crystalAudio.js';
 
-const SRC = 'assets/sfx/card_appear.wav';
-const VOLUME = 1;
 const SAME_TICK_MS = 30;
 const POOL_SIZE = 6;
 
-let buffer = null;
-let bufferPromise = null;
-let lastPlayedAt = -Infinity;
-let pool = [];
-let poolIdx = 0;
-
-function url() {
-  return (import.meta.env.BASE_URL || './') + SRC;
+function makeSound(src, volume) {
+  const s = {
+    src,
+    volume,
+    buffer: null,
+    bufferPromise: null,
+    lastPlayedAt: -Infinity,
+    pool: [],
+    poolIdx: 0,
+  };
+  return s;
 }
 
-function loadBuffer() {
+const appear = makeSound('assets/sfx/card_appear.wav', 0.5);
+const revealClick = makeSound('assets/sfx/card_reveal_click.wav', 0.6);
+
+function url(s) {
+  return (import.meta.env.BASE_URL || './') + s.src;
+}
+
+function loadBuffer(s) {
   const c = getCrystalAudioContext();
-  if (!c || bufferPromise) return bufferPromise;
-  bufferPromise = fetch(url())
+  if (!c || s.bufferPromise) return s.bufferPromise;
+  s.bufferPromise = fetch(url(s))
     .then((r) => r.arrayBuffer())
     .then((ab) => new Promise((resolve, reject) => {
       const p = c.decodeAudioData(ab, resolve, reject);
       if (p && typeof p.then === 'function') p.then(resolve, reject);
     }))
-    .then((buf) => { buffer = buf; return buf; })
-    .catch(() => { bufferPromise = null; return null; });
-  return bufferPromise;
+    .then((buf) => { s.buffer = buf; return buf; })
+    .catch(() => { s.bufferPromise = null; return null; });
+  return s.bufferPromise;
 }
 
-function ensurePool() {
-  if (pool.length) return;
+function ensurePool(s) {
+  if (s.pool.length) return;
   for (let i = 0; i < POOL_SIZE; i++) {
     try {
-      const a = new Audio(url());
+      const a = new Audio(url(s));
       a.preload = 'auto';
-      a.volume = VOLUME;
+      a.volume = s.volume;
       a.load();
-      pool.push(a);
+      s.pool.push(a);
     } catch {}
   }
 }
 
-/** Предзагрузка рядом с preloadCrystalAudio(). */
+/** Предзагрузка обоих звуков рядом с preloadCrystalAudio(). */
 export function preloadCardAppearAudio() {
-  ensurePool();
-  return loadBuffer() || Promise.resolve(null);
+  ensurePool(appear);
+  ensurePool(revealClick);
+  return Promise.all([
+    loadBuffer(appear) || Promise.resolve(null),
+    loadBuffer(revealClick) || Promise.resolve(null),
+  ]);
 }
 
-function playWeb(c) {
+function playWeb(c, s) {
   const src = c.createBufferSource();
-  src.buffer = buffer;
+  src.buffer = s.buffer;
   let out = src;
-  if (VOLUME !== 1) {
+  if (s.volume !== 1) {
     const g = c.createGain();
-    g.gain.value = VOLUME;
+    g.gain.value = s.volume;
     src.connect(g);
     out = g;
   }
@@ -76,15 +94,16 @@ function playWeb(c) {
   src.start(0);
 }
 
-function playEl() {
-  ensurePool();
-  if (!pool.length) return;
+function playEl(s) {
+  ensurePool(s);
+  if (!s.pool.length) return;
   // Берём свободный элемент пула, иначе самый давний по кругу.
-  let a = pool.find((x) => x.paused || x.ended);
+  let a = s.pool.find((x) => x.paused || x.ended);
   if (!a) {
-    a = pool[poolIdx];
-    poolIdx = (poolIdx + 1) % pool.length;
+    a = s.pool[s.poolIdx];
+    s.poolIdx = (s.poolIdx + 1) % s.pool.length;
   }
+  try { a.volume = s.volume; } catch {}
   try { a.currentTime = 0; } catch {}
   try {
     const p = a.play();
@@ -92,15 +111,14 @@ function playEl() {
   } catch {}
 }
 
-/** Появление одной маленькой карты. */
-export function playCardAppearAudio() {
+function play(s) {
   const now = performance.now();
-  if (now - lastPlayedAt < SAME_TICK_MS) return;
-  lastPlayedAt = now;
+  if (now - s.lastPlayedAt < SAME_TICK_MS) return;
+  s.lastPlayedAt = now;
 
   const c = getCrystalAudioContext();
-  if (c && buffer && c.state === 'running') {
-    try { playWeb(c); return; } catch {}
+  if (c && s.buffer && c.state === 'running') {
+    try { playWeb(c, s); return; } catch {}
   }
   if (c) {
     if (c.state !== 'running') {
@@ -109,7 +127,17 @@ export function playCardAppearAudio() {
         if (p && typeof p.catch === 'function') p.catch(() => {});
       } catch {}
     }
-    if (!buffer) loadBuffer();
+    if (!s.buffer) loadBuffer(s);
   }
-  playEl();
+  playEl(s);
+}
+
+/** Появление одной маленькой карты при обычном последовательном открытии. */
+export function playCardAppearAudio() {
+  play(appear);
+}
+
+/** Щелчок раскрытия маленькой карты при массовом открытии десятки по клику. */
+export function playCardRevealClickAudio() {
+  play(revealClick);
 }

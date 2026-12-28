@@ -10,7 +10,7 @@ import { CrystalEffect } from './crystalEffect.js';
 import { CrystalRedEffect } from './crystalRedEffect.js';
 import { CrystalVoidEffect } from './crystalVoidEffect.js';
 import { preloadCrystalAudio, unlockCrystalAudio, playCrystalAudio, skipCrystalAudio, stopCrystalAudio } from './crystalAudio.js';
-import { preloadCardAppearAudio, playCardAppearAudio } from './cardAudio.js';
+import { preloadCardAppearAudio, playCardAppearAudio, playCardRevealClickAudio } from './cardAudio.js';
 import { initTelegram, hapticImpact, createCloudSync, supportsFullscreen, isFullscreen, setFullscreen, onFullscreenChange } from './telegram.js';
 import { createSettingsDrawer } from './settingsDrawer.js';
 import { CARD_W, CARD_H, DEFAULT_BG, mixColor, makeSparkTexture, makeRayTexture, makeGlowTexture, makeSpikeTexture, makeDissolveMap } from './art.js';
@@ -394,7 +394,8 @@ async function boot() {
         zoomJustOpened = true;
         zoomOpen(card);
       });
-      card.onAppear = playCardAppearAudio;
+      // Массовое открытие по клику (card.appearClick) — только щелчок, обычное появление по одной — card_appear.
+      card.onAppear = (c) => (c.appearClick ? playCardRevealClickAudio() : playCardAppearAudio());
       cardLayer.addChild(card);
       return card;
     });
@@ -455,6 +456,7 @@ async function boot() {
       cardLayer.addChild(card);
       card.visible = true;
       card.slot.alpha = 0.85;
+      card.appearClick = true;
       card.start({ delay: i * GLOW_WAVE_STEP, fast: true, wave: true });
     });
     startWaveSweep();
@@ -508,6 +510,7 @@ async function boot() {
       if (c.revealing) return;
       const diagonal = (i % GRID.cols) + Math.floor(i / GRID.cols);
       const delay = c.hero.rarity === 'legendary' || c.started ? 0 : SKIP_WAVE_START + diagonal * WAVE_STEP;
+      c.appearClick = true;
       c.start({ delay, fast: true });
     });
     nextIdx = cards.length;
