@@ -14,7 +14,8 @@ const SKIP_AT = 2.72;
 const SKIP_RATE = 1;
 const FADE_IN_SEC = 1.4;
 const FADE_IN_POW = 2.2;
-const FADE_CURVE = Float32Array.from({ length: 64 }, (_, i) => Math.pow(i / 63, FADE_IN_POW));
+const FADE_IN_START = 0.1;
+const FADE_CURVE = Float32Array.from({ length: 64 }, (_, i) => FADE_IN_START + (1 - FADE_IN_START) * Math.pow(i / 63, FADE_IN_POW));
 
 let audio = null;
 let ctx = null;
@@ -150,7 +151,7 @@ function startEl(from, rate, fadeIn = false) {
   cancelElFade();
   try { a.pause(); } catch {}
   try { a.playbackRate = rate; } catch {}
-  try { a.volume = fadeIn ? 0 : 1; } catch {}
+  try { a.volume = fadeIn ? FADE_IN_START : 1; } catch {}
   const apply = () => { try { a.currentTime = from; } catch {} };
   if (a.readyState >= 1) apply();
   else a.addEventListener('loadedmetadata', apply, { once: true });
@@ -166,7 +167,7 @@ function startEl(from, rate, fadeIn = false) {
     const step = () => {
       if (!active || skipped) { cancelElFade(); return; }
       const k = Math.min(1, (performance.now() - t0) / (FADE_IN_SEC * 1000));
-      try { a.volume = Math.pow(k, FADE_IN_POW); } catch {}
+      try { a.volume = FADE_IN_START + (1 - FADE_IN_START) * Math.pow(k, FADE_IN_POW); } catch {}
       if (k < 1) elFadeRaf = requestAnimationFrame(step);
       else elFadeRaf = 0;
     };
