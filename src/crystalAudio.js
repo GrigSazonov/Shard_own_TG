@@ -12,6 +12,7 @@ const SRC = 'assets/sfx/crystal_open.wav';
 const START_AT = 0.52;
 const SKIP_AT = 2.72;
 const SKIP_RATE = 1;
+const FADE_IN_SEC = 1.2;
 
 let audio = null;
 let ctx = null;
@@ -26,6 +27,7 @@ let startedAt = 0;     // время старта текущего фрагме�
 let startedFrom = 0;   // позиция в файле, с которой стартовал текущий фрагмент
 let startedRate = 1;
 let pendingSkip = false;
+let elFadeRaf = 0;
 
 function url() {
   return (import.meta.env.BASE_URL || './') + SRC;
@@ -109,7 +111,7 @@ function position() {
   return startedFrom + ((performance.now() - startedAt) / 1000) * startedRate;
 }
 
-function startWeb(from, rate) {
+function startWeb(from, rate, fadeIn = false) {
   stopSource();
   const src = ctx.createBufferSource();
   src.buffer = buffer;
@@ -118,8 +120,14 @@ function startWeb(from, rate) {
     gain = ctx.createGain();
     gain.connect(ctx.destination);
   }
-  gain.gain.cancelScheduledValues(ctx.currentTime);
-  gain.gain.setValueAtTime(1, ctx.currentTime);
+  const now = ctx.currentTime;
+  gain.gain.cancelScheduledValues(now);
+  if (fadeIn) {
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(1, now + FADE_IN_SEC);
+  } else {
+    gain.gain.setValueAtTime(1, now);
+  }
   src.connect(gain);
   src.start(0, Math.max(0, Math.min(from, buffer.duration - 0.01)));
   source = src;
@@ -128,11 +136,20 @@ function startWeb(from, rate) {
   startedRate = rate;
 }
 
-function startEl(from, rate) {
+function cancelElFade() {
+  if (elFadeRaf) {
+    cancelAnimationFrame(elFadeRaf);
+    elFadeRaf = 0;
+  }
+}
+
+function startEl(from, rate, fadeIn = false) {
   const a = ensureAudio();
   if (!a) return;
+  cancelElFade();
   try { a.pause(); } catch {}
   try { a.playbackRate = rate; } catch {}
+  try { a.volume = fadeIn ? 0 : 1; } catch {}
   const apply = () => { try { a.currentTime = from; } catch {} };
   if (a.readyState >= 1) apply();
   else a.addEventListener('loadedmetadata', apply, { once: true });
@@ -143,6 +160,17 @@ function startEl(from, rate) {
   startedAt = performance.now();
   startedFrom = from;
   startedRate = rate;
+  if (fadeIn) {
+    const t0 = startedAt;
+    const step = () => {
+      if (!active || skipped) { cancelElFade(); return; }
+      const k = Math.min(1, (performance.now() - t0) / (FADE_IN_SEC * 1000));
+      try { a.volume = k; } catch {}
+      if (k < 1) elFadeRaf = requestAnimationFrame(step);
+      else elFadeRaf = 0;
+    };
+    elFadeRaf = requestAnimationFrame(step);
+  }
 }
 
 function startFrom(from, rate) {
@@ -168,7 +196,7 @@ export function playCrystalAudio() {
   }
 
   if (webAudioReady()) {
-    startWeb(START_AT, 1);
+    startWeb(START_AT, 1, true);
     return;
   }
   if (c) {
@@ -177,18 +205,18 @@ export function playCrystalAudio() {
     const bufP = buffer ? Promise.resolve(buffer) : (loadBuffer() || Promise.resolve(null));
     const fallbackTimer = setTimeout(() => {
       if (myGen !== gen || !active || source) return;
-      startEl(pendingSkip ? SKIP_AT : START_AT, pendingSkip ? SKIP_RATE : 1);
+      startEl(pendingSkip ? SKIP_AT : START_AT, pendingSkip ? SKIP_RATE : 1, !pendingSkip);
     }, 180);
     Promise.all([resumeP, bufP]).then(() => {
       if (myGen !== gen || !active) return;
       clearTimeout(fallbackTimer);
       if (source || (audio && !audio.paused)) return;
-      if (webAudioReady()) startWeb(pendingSkip ? SKIP_AT : START_AT, pendingSkip ? SKIP_RATE : 1);
-      else startEl(pendingSkip ? SKIP_AT : START_AT, pendingSkip ? SKIP_RATE : 1);
+      if (webAudioReady()) startWeb(pendingSkip ? SKIP_AT : START_AT, pendingSkip ? SKIP_RATE : 1, !pendingSkip);
+      else startEl(pendingSkip ? SKIP_AT : START_AT, pendingSkip ? SKIP_RATE : 1, !pendingSkip);
     });
     return;
   }
-  startEl(START_AT, 1);
+  startEl(START_AT, 1, true);
 }
 
 /** Скип кликом: перемотка к взрыву и ускорение хвоста, как у визуала. */
@@ -212,6 +240,7 @@ export function stopCrystalAudio() {
   active = false;
   skipped = false;
   pendingSkip = false;
+  cancelElFade();
   if (source && ctx && gain) {
     const s = source;
     source = null;
