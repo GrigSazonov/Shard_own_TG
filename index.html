@@ -6,6 +6,35 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <script>
+      // Защита от устаревшего кэша WebView после деплоя: если бандл не загрузился
+      // или приложение не стартовало за 8 с — перезагрузка с обходом кэша (макс. 2 раза за 60 с).
+      (function () {
+        var KEY = 'raid-boot-retry';
+        function reload() {
+          try {
+            var s = JSON.parse(sessionStorage.getItem(KEY) || '{"n":0,"t":0}');
+            if (Date.now() - s.t > 60000) s.n = 0;
+            if (s.n >= 2) return;
+            sessionStorage.setItem(KEY, JSON.stringify({ n: s.n + 1, t: Date.now() }));
+          } catch (e) {}
+          var u = new URL(location.href);
+          u.searchParams.set('v', Date.now().toString(36));
+          location.replace(u.toString());
+        }
+        window.addEventListener('error', function (e) {
+          var t = e && e.target;
+          if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
+          var src = t.src || t.href || '';
+          if (src.indexOf('telegram.org') === -1) reload();
+        }, true);
+        window.addEventListener('vite:preloadError', function (e) { e.preventDefault(); reload(); });
+        setTimeout(function () { if (!window.__appReady) reload(); }, 8000);
+      })();
+    </script>
     <title>Raid Shard own Legends</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link rel="stylesheet" href="/src/style.css" />

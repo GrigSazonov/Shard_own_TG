@@ -93,6 +93,7 @@ async function boot() {
     autoDensity: true,
   });
   document.body.prepend(app.canvas);
+  window.__appReady = true;
 
   const sparkTex = makeSparkTexture();
   const shared = {
