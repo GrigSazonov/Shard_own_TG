@@ -14,7 +14,7 @@ const SKIP_AT = 2.72;
 const SKIP_RATE = 1;
 const FADE_IN_SEC = 1.4;
 const FADE_IN_POW = 2.2;
-const FADE_IN_START = 0.1;
+const FADE_IN_START = 0.06;
 const FADE_CURVE = Float32Array.from({ length: 64 }, (_, i) => FADE_IN_START + (1 - FADE_IN_START) * Math.pow(i / 63, FADE_IN_POW));
 
 let audio = null;
