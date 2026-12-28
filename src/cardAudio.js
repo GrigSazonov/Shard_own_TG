@@ -1,7 +1,7 @@
 // Звуки маленьких карт на сетке.
 //
 // card_appear.wav (~0.33 с) — обычное последовательное появление карт в десятке (по одной).
-// Громкость APPEAR_VOLUME = 0.2.
+// Громкость APPEAR_VOLUME = 0.1.
 //
 // card_reveal_click.wav (~0.041 с) — щелчок, вырезанный из конца card_appear.wav (292.6–333.3 мс).
 // Играет вместо card_appear при массовом открытии по клику:
@@ -32,7 +32,7 @@ function makeSound(src, volume) {
   return s;
 }
 
-const appear = makeSound('assets/sfx/card_appear.wav', 0.2);
+const appear = makeSound('assets/sfx/card_appear.wav', 0.1);
 const revealClick = makeSound('assets/sfx/card_reveal_click.wav', 0.2);
 
 function url(s) {
