@@ -258,19 +258,6 @@ async function boot() {
 
   const COLLECTION_SET = '2';
 
-  // One-time collection reset: wipe the local collection before it is loaded (once per device).
-  // The cloud copy is handled below: it is dropped unless it carries the same reset version.
-  const RESET_FLAG = 'raid-collection-reset-v' + COLLECTION_RESET_VERSION;
-  let resetPending = false;
-  try {
-    resetPending = localStorage.getItem(RESET_FLAG) !== '1';
-    if (resetPending) {
-      localStorage.removeItem('raid-collection');
-      localStorage.removeItem('raid-ach-all-epics');
-    }
-  } catch {
-    resetPending = false;
-  }
   const scheduleCloudSave = () =>
     cloud.scheduleSave(() => ({
       collectionData: collection.getData(),
@@ -316,16 +303,6 @@ async function boot() {
   applySet(setId, false);
   ui.set1.addEventListener('click', () => applySet('1'));
   ui.set2.addEventListener('click', () => applySet('2'));
-
-  if (resetPending) {
-    // Same save path as the «Сбросить» button: writes the empty collection locally and schedules the cloud save.
-    collection.resetAll();
-    try {
-      localStorage.setItem(RESET_FLAG, '1');
-    } catch {
-      // Ignore
-    }
-  }
 
   // Merge Telegram CloudStorage on startup (takes max count per hero)
   cloud.loadAndMerge((cloudData, prefs) => {
