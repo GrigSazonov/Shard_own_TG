@@ -136,10 +136,11 @@ export const CRYSTAL_RED_VFX_CONFIG = {
     // («призраки») назад вдоль вектора скорости. Длина смаза = скорость × exposure (с), поэтому смаз
     // сильный на разлёте и пропадает, когда осколок останавливается. Без фильтров и render-texture.
     motionBlur: {
-      ghosts: 8,           // число копий-призраков за осколком (шагов смаза)
-      exposure: 0.03,      // длина смаза = текущая скорость × это время, с
-      maxLength: 0.12,     // ограничение длины смаза, в высотах кристалла
-      alpha: 0.55,         // прозрачность ближней к осколку копии, к хвосту спадает
+      ghosts: 32,          // число копий-призраков за осколком (шагов смаза)
+      exposure: 0.09,      // длина смаза = текущая скорость × это время, с
+      maxLength: 0.36,     // ограничение длины смаза, в высотах кристалла
+      alpha: 0.9,          // прозрачность ближней к осколку копии, к хвосту спадает
+      tailFade: 0.6,       // насколько прозрачность спадает к концу хвоста (0 — без спада)
     },
     // Стоп-кадр разлёта: в момент holdAt (секунд после взрыва, поза из превью motion blur) осколки
     // и их смаз замирают на holdFrames кадров (1 кадр ≈ 1/60 с), затем полёт продолжается с той же позы.
@@ -1388,15 +1389,16 @@ export class CrystalRedEffect extends Container {
     const vx = sp.dx * (SH.spreadX ?? 1) * vBase;
     const vy = sp.dy * vBase;
     const speed = Math.hypot(vx, vy);
-    let len = speed * ((MB && MB.exposure) ?? 0.03);
-    const maxLen = ((MB && MB.maxLength) ?? 0.12) * H;
+    let len = speed * ((MB && MB.exposure) ?? 0.09);
+    const maxLen = ((MB && MB.maxLength) ?? 0.36) * H;
     if (len > maxLen) len = maxLen;
     if (!(speed > 0) || len < 1.5) {
       for (const g of ghosts) g.visible = false;
       return;
     }
     const nx = vx / speed, ny = vy / speed;
-    const a0 = (MB && MB.alpha) ?? 0.55;
+    const a0 = (MB && MB.alpha) ?? 0.9;
+    const tailFade = (MB && MB.tailFade) ?? 0.6;
     const n = ghosts.length;
     for (let i = 0; i < n; i++) {
       const g = ghosts[i];
@@ -1405,7 +1407,7 @@ export class CrystalRedEffect extends Container {
       g.position.set(px - nx * len * k, py - ny * len * k);
       g.rotation = rot;
       g.scale.set(scale);
-      g.alpha = a0 * (1 - 0.85 * k);
+      g.alpha = a0 * (1 - tailFade * k);
     }
   }
 
