@@ -273,6 +273,7 @@ async function boot() {
       { left: rect.left, right: rect.right },
       aboveX,
       pickerLayout(rect, sc),
+      rect.left + root.baseX + slotPosition(6, 10).x * sc, // левый слот — под картой 1-й колонки 3-го ряда
     );
   }
 
@@ -442,7 +443,7 @@ async function boot() {
     renderStats();
     setBusy(true);
     nextIdx = 0;
-    if (slotReveal && n === 10) slotReveal = { mode: opts.instantWave ? 'wave' : 'seq', t: 0, started10: false };
+    if (slotReveal && n === 10) slotReveal = { mode: opts.instantWave ? 'wave' : 'seq', t: 0, started10: false, leftShown: false };
     if (opts.instantWave && n > 1) {
       startWaveReveal();
       return;
@@ -609,7 +610,7 @@ async function boot() {
     stopWaveSweep();
   }
 
-  function startCrystalTenPull(shard, effect) {
+  function startCrystalTenPull(shard, effect, count = 10) {
     // Во время VFX или открытия десятки кнопки не срабатывают и не перезапускают открытие.
     if (busy || crystalPullPending) return;
     if (!consumeClickCooldown()) return;
@@ -627,7 +628,7 @@ async function boot() {
     // Каждое открытие через слот/пикер: слот полностью прячется (без полупрозрачного «призрака»
     // busy-состояния) и возвращается как «12-я карта» во время раскрытия десятки.
     crystalSlots.hideUntilReveal();
-    slotReveal = { mode: 'seq', t: 0, started10: false };
+    slotReveal = { mode: 'seq', t: 0, started10: false, leftShown: false, single: count === 1 };
     hapticImpact('light');
     const onStart = () => {
       if (seq !== crystalPullSeq) return;
@@ -639,6 +640,11 @@ async function boot() {
       crystalPullPending = false;
       activeCrystalVfx = null;
       setBusy(false);
+      // x1 (левый слот): одна карта сразу в увеличенном виде, с полным появлением.
+      if (count === 1) {
+        summonSingleZoom();
+        return;
+      }
       // Скип кликом: вся десятка сразу, с волной свечений. Без скипа — обычное открытие по одной.
       summon(10, undefined, { instantWave: !!(info && info.skipped) });
     };
@@ -662,25 +668,42 @@ async function boot() {
   function showSlotAsCard(fast, clickSound) {
     if (!slotReveal) return;
     slotReveal = null;
+    crystalSlots.revealLeftAsCard(fast);
     crystalSlots.revealAsCard(fast);
     if (clickSound) playCardRevealClickAudio();
     else playCardAppearAudio();
   }
 
+  // Левый слот — «11-я карта»: место слева от 10-й карты.
+  function showLeftSlotAsCard(fast, clickSound) {
+    if (!slotReveal || slotReveal.leftShown) return;
+    slotReveal.leftShown = true;
+    crystalSlots.revealLeftAsCard(fast);
+    if (clickSound) playCardRevealClickAudio();
+    else playCardAppearAudio();
+  }
+
+  const LEFT_SLOT_CARD_INDEX = 10;
+
   function updateSlotReveal(dt) {
     const sr = slotReveal;
-    if (!sr || crystalPullPending || cards.length < 10) return;
+    if (!sr || crystalPullPending) return;
+    // x1: слоты возвращаются, когда закрыт увеличенный просмотр одной карты.
+    if (sr.single) return;
+    if (cards.length < 10) return;
     if (sr.mode === 'wave') {
       // Волна свечений после скипа кристалла: слот встаёт в волну на своём месте (индекс 11).
       sr.t += dt;
+      if (sr.t >= LEFT_SLOT_CARD_INDEX * GLOW_WAVE_STEP) showLeftSlotAsCard(true, true);
       if (sr.t >= SLOT_CARD_INDEX * GLOW_WAVE_STEP) showSlotAsCard(true, true);
       return;
     }
     if (sr.mode === 'skip') {
       // Клик-скип: диагональная волна, диагональ слота = колонка 2 + ряд 3.
       sr.t += dt;
-      const diagonal = (SLOT_CARD_INDEX % GRID.cols) + Math.floor(SLOT_CARD_INDEX / GRID.cols);
-      if (sr.t >= SKIP_WAVE_START + diagonal * WAVE_STEP) showSlotAsCard(true, true);
+      const diagOf = (i) => (i % GRID.cols) + Math.floor(i / GRID.cols);
+      if (sr.t >= SKIP_WAVE_START + diagOf(LEFT_SLOT_CARD_INDEX) * WAVE_STEP) showLeftSlotAsCard(true, true);
+      if (sr.t >= SKIP_WAVE_START + diagOf(SLOT_CARD_INDEX) * WAVE_STEP) showSlotAsCard(true, true);
       return;
     }
     // Последовательное раскрытие: 11-е место пустое, поэтому слот (12-е) стартует через два
@@ -693,6 +716,7 @@ async function boot() {
       sr.gap = tenth.handoff;
     }
     sr.t += dt;
+    if (sr.t >= sr.gap) showLeftSlotAsCard(false, false);
     if (sr.t >= 2 * sr.gap) showSlotAsCard(false, false);
   }
 
@@ -710,6 +734,7 @@ async function boot() {
 
   crystalSlots = createCrystalSlots({
     onTap: (shard) => startCrystalTenPull(shard, crystalVfxByShard[shard]),
+    onTapSingle: (shard) => startCrystalTenPull(shard, crystalVfxByShard[shard], 1),
     onPick: (shard) => startPickerPull(shard),
     haptic: hapticImpact,
   });
@@ -921,14 +946,114 @@ async function boot() {
     zoomT = 0;
   }
 
+  // ── x1: одна карта из левого слота сразу в увеличенном виде ─────────────────
+  // Карта появляется уже в размере zoom и проигрывает полное появление (с интро), как на сетке.
+  // На сетке её копия скрыта до закрытия просмотра; после закрытия она стоит открытой по центру,
+  // а оба слота кристаллов возвращаются с анимацией появления.
+  let singleZoomActive = false;
+
+  function summonSingleZoom() {
+    stopWaveSweep();
+    for (const c of cards) c.destroy({ children: true });
+    const [rarity] = gacha.pull(1);
+    const card = new Card(pickHero(pools[shardId], rarity), shared, onFlash, faceOfSet(setId));
+    card.setLabelGap(layout.labelGap ?? 6);
+    card.setLabelStyle(layout.labelStyle);
+    const pos = slotPosition(0, 1);
+    card.position.set(pos.x, pos.y);
+    card.eventMode = 'static';
+    card.cursor = 'pointer';
+    card.hitArea = { contains(x, y) { return x >= -CARD_W / 2 && x <= CARD_W / 2 && y >= -CARD_H / 2 && y <= CARD_H / 2; } };
+    card.on('pointerdown', () => {
+      if (!card.done || card.spent) return;
+      if (zoomIsOpen()) return;
+      if (!consumeClickCooldown()) return;
+      zoomJustOpened = true;
+      zoomOpen(card);
+    });
+    card.onAppear = (c) => (c.appearClick ? playCardRevealClickAudio() : playCardAppearAudio());
+    card.visible = false;
+    cardLayer.addChild(card);
+    cards = [card];
+    nextIdx = 1;
+    collection.record(COLLECTION_SET, [card.hero]);
+    renderStats();
+    setBusy(true);
+    openSingleZoom(card);
+  }
+
+  function openSingleZoom(sourceCard) {
+    zoomClose(true);
+    hapticImpact('light');
+    const uhd = ['legendary', 'mythical', 'epic', 'rare'].includes(sourceCard.hero.rarity);
+    zoomCard = new Card(sourceCard.hero, shared, (c) => {
+      // Вспышка как при обычном появлении на сетке, но в масштабе увеличенной карты.
+      const r = c.hero.rarity;
+      const color = RARITY[r].color;
+      const pop = c.pop;
+      const n = r === 'mythical' ? 130 : r === 'legendary' ? 90 : r === 'epic' ? 55 : 25;
+      const speed = r === 'mythical' ? 520 : r === 'legendary' ? 420 : r === 'epic' ? 320 : 220;
+      particles.burst(c.x, c.y, color, n, speed * Math.sqrt(ZOOM_SCALE), (CARD_W / 2) * pop * ZOOM_SCALE, (CARD_H / 2) * pop * ZOOM_SCALE);
+      if (r === 'mythical') {
+        lightning.strike(c.x, c.y - (CARD_H / 2) * pop * ZOOM_SCALE, 0xff3c6e);
+        hapticImpact('heavy');
+      } else if (r === 'legendary') {
+        lightning.strike(c.x, c.y - (CARD_H / 2) * pop * ZOOM_SCALE, 0xffe7a0);
+        hapticImpact('heavy');
+      } else if (r === 'epic') {
+        hapticImpact('medium');
+      }
+      if (r !== 'rare') {
+        flash.tint = color;
+        flash.alpha = r === 'mythical' ? 0.75 : r === 'legendary' ? 0.55 : 0.21;
+        shake = r === 'mythical' ? 20 : r === 'legendary' ? 14 : 5;
+      }
+    }, sourceCard.face, { uhd });
+    zoomCard.onAppear = () => playCardAppearAudio();
+    zoomSource = sourceCard;
+    zoomCard.setLabelGap(layout.labelGap ?? 6);
+    zoomCard.setLabelStyle(layout.labelStyle);
+    if (layout.zoomLabelScale) zoomCard.setLabelScale(layout.zoomLabelScale / ZOOM_SCALE);
+    sourceCard.spent = false;
+    zoomCard.scale.set(ZOOM_SCALE);
+    zoomCard.position.set(W / 2, zoomTargetY());
+    zoomLayer.addChild(zoomCard);
+    zoomCard.start({ fast: false });
+    zoomPhase = 'reveal';
+    zoomT = 0;
+    singleZoomActive = true;
+  }
+
+  /** Закрытие x1-просмотра: показать карту открытой на сетке и вернуть слоты кристаллов. */
+  function finishSingleZoom(source) {
+    if (!singleZoomActive) return;
+    singleZoomActive = false;
+    if (source && !source.destroyed && cards.includes(source)) {
+      source.visible = true;
+      source.start({ fast: false });
+      source.t = source.total;
+      source.appeared = true;
+      source.flashed = true;
+      source.update(0);
+    }
+    if (slotReveal && slotReveal.single) {
+      slotReveal = null;
+      crystalSlots.revealLeftAsCard(false);
+      crystalSlots.revealAsCard(false);
+      playCardAppearAudio();
+    }
+  }
+
   function zoomClose(instant = false) {
     if (!zoomCard) return;
     if (instant) {
+      const src = zoomSource;
       zoomLayer.removeChild(zoomCard);
       zoomCard.destroy({ children: true });
       zoomCard = null;
       zoomPhase = null;
       zoomSource = null;
+      finishSingleZoom(src);
       return;
     }
     const r = zoomCard.hero.rarity;
@@ -988,7 +1113,8 @@ async function boot() {
         zoomCard = null;
         zoomPhase = null;
         if (zoomSource) {
-          zoomSource.dimWait = DIM_HOLD;
+          if (singleZoomActive) finishSingleZoom(zoomSource);
+          else zoomSource.dimWait = DIM_HOLD;
           zoomSource = null;
         }
       }
@@ -1047,7 +1173,7 @@ async function boot() {
     updateWaveSweep(dt);
     advanceQueue();
     updateSlotReveal(dt);
-    if (busy && !crystalPullPending && cards.every((c) => c.done)) setBusy(false);
+    if (busy && !crystalPullPending && !singleZoomActive && cards.every((c) => c.done)) setBusy(false);
     app.canvas.style.cursor = zoomIsOpen() ? 'pointer' : canSkip() ? 'pointer' : '';
 
     flash.alpha = Math.max(0, flash.alpha - dt * 2.2);

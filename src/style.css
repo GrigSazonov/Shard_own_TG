@@ -594,6 +594,7 @@ button:disabled {
 .crystal-slot:disabled,
 .crystal-slot.is-locked {
   pointer-events: none;
+  opacity: 1; /* перебивает button:disabled { opacity: .4 } — иначе слот, вернувшийся до конца открытия, полупрозрачный */
   cursor: default;
 }
 

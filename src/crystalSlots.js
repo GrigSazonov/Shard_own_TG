@@ -1,6 +1,7 @@
-// Слот кристалла: одна «кнопка» справа от 10-й карты (одиночной в последнем ряду 3-3-3-1),
-// по центру под картой 3-й колонки 3-го ряда. Слева от 10-й карты пусто (оставлено на потом).
-// Тап по слоту = то же, что раньше делала цветная кнопка VFX этого кристалла.
+// Слоты кристаллов: две «кнопки» слева и справа от 10-й карты (одиночной в последнем ряду 3-3-3-1),
+// по центру под картами 1-й и 3-й колонок 3-го ряда. Оба слота всегда одного цвета.
+// Тап по правому слоту = открытие x10 (десятка с VFX кристалла этого цвета).
+// Тап по левому слоту = открытие x1 (одна карта сразу в увеличенном виде).
 // Долгое нажатие (~450 мс) перебирает кристаллы по кругу: жёлтый → красный → войд → жёлтый …
 // (с анимацией и лёгкой вибрацией). Текущий кристалл хранится в localStorage.
 //
@@ -43,10 +44,12 @@ function saveShard(shard) {
   try { localStorage.setItem(STORE_KEY, shard); } catch {}
 }
 
-export function createCrystalSlots({ onTap, onPick, haptic }) {
+export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
   const rootEl = document.getElementById('crystal-slots');
   const buttons = [...rootEl.querySelectorAll('button.crystal-slot')];
-  const btn = buttons[0];
+  const btn = buttons.find((b) => b.dataset.side === 'right') || buttons[0];
+  const leftBtn = buttons.find((b) => b.dataset.side === 'left') || null;
+  const slots = leftBtn ? [leftBtn, btn] : [btn];
   let shard = loadShard();
   let locked = false;
   let picker = null; // { items: [{ el, shard, kind, index }], choosing }
@@ -61,22 +64,32 @@ export function createCrystalSlots({ onTap, onPick, haptic }) {
   const nextShard = () => SHARDS[(SHARDS.indexOf(shard) + 1) % SHARDS.length];
 
   function render() {
-    btn.dataset.shard = shard;
-    const img = btn.querySelector('.cs-img');
-    if (img.getAttribute('src') !== ART[shard]) img.src = ART[shard];
+    for (const b of slots) {
+      b.dataset.shard = shard;
+      const img = b.querySelector('.cs-img');
+      if (img.getAttribute('src') !== ART[shard]) img.src = ART[shard];
+    }
     btn.setAttribute(
       'aria-label',
       picker
         ? 'Выбрать кристалл: ' + LABEL[shard]
-        : 'Открыть десятку: ' + LABEL[shard] + '. Долгое нажатие — сменить на ' + LABEL[nextShard()],
+        : 'Открыть десятку (x10): ' + LABEL[shard] + '. Долгое нажатие — сменить на ' + LABEL[nextShard()],
     );
+    if (leftBtn) {
+      leftBtn.setAttribute(
+        'aria-label',
+        'Открыть одну карту (x1): ' + LABEL[shard] + '. Долгое нажатие — сменить на ' + LABEL[nextShard()],
+      );
+    }
   }
 
   function setShard(s) {
     shard = s;
-    btn.dataset.shard = shard;
-    const img = btn.querySelector('.cs-img');
-    if (img.getAttribute('src') !== ART[shard]) img.src = ART[shard];
+    for (const b of slots) {
+      b.dataset.shard = shard;
+      const img = b.querySelector('.cs-img');
+      if (img.getAttribute('src') !== ART[shard]) img.src = ART[shard];
+    }
   }
 
   // ── Стартовый пикер ──────────────────────────────────────────────────────
@@ -146,6 +159,8 @@ export function createCrystalSlots({ onTap, onPick, haptic }) {
     // Правый слот — тоже часть пикера: случайный цвет, тап выбирает его.
     setShard(order[11]);
     btn.classList.add('is-picker');
+    // Левый слот во время пикера спрятан: на его месте стоит кристалл пикера (kind 'left').
+    if (leftBtn) leftBtn.classList.add('slot-await');
     picker = { items, choosing: false, rightShard: order[11] };
     rootEl.classList.add('picker-on');
     render();
@@ -175,40 +190,51 @@ export function createCrystalSlots({ onTap, onPick, haptic }) {
   }
 
   let awaitingReveal = false;
+  let awaitingLeft = false;
 
   function swap() {
     shard = nextShard();
     saveShard(shard);
     try { haptic?.('light'); } catch {}
-    btn.classList.remove('cs-swap-in');
-    btn.classList.add('cs-swap-out');
+    for (const b of slots) {
+      b.classList.remove('cs-swap-in');
+      b.classList.add('cs-swap-out');
+    }
     setTimeout(() => {
       render();
-      btn.classList.remove('cs-swap-out');
-      void btn.offsetWidth;
-      btn.classList.add('cs-swap-in');
-      setTimeout(() => btn.classList.remove('cs-swap-in'), 360);
+      for (const b of slots) {
+        b.classList.remove('cs-swap-out');
+        void b.offsetWidth;
+        b.classList.add('cs-swap-in');
+        setTimeout(() => b.classList.remove('cs-swap-in'), 360);
+      }
     }, SWAP_OUT_MS);
   }
 
-  {
+  function bindSlot(b, side) {
     let press = null;
+    const isRight = side === 'right';
 
     const clearPress = () => {
       if (!press) return;
       clearTimeout(press.timer);
       press = null;
-      btn.classList.remove('is-pressed', 'is-holding');
+      b.classList.remove('is-pressed', 'is-holding');
     };
 
-    btn.addEventListener('pointerdown', (e) => {
-      if (locked || btn.disabled) return;
+    const fireTap = () => {
+      if (isRight) onTap(shard);
+      else (onTapSingle || onTap)(shard);
+    };
+
+    b.addEventListener('pointerdown', (e) => {
+      if (locked || b.disabled) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (!e.isPrimary) return;
       clearPress();
       if (picker && picker.choosing) return;
-      btn.classList.add('is-pressed');
-      try { btn.setPointerCapture(e.pointerId); } catch {}
+      b.classList.add('is-pressed');
+      try { b.setPointerCapture(e.pointerId); } catch {}
       const picking = !!picker;
       press = {
         id: e.pointerId,
@@ -222,43 +248,52 @@ export function createCrystalSlots({ onTap, onPick, haptic }) {
         timer: picking ? 0 : setTimeout(() => {
           if (!press || press.moved) return;
           press.longFired = true;
-          btn.classList.remove('is-pressed');
-          btn.classList.add('is-holding');
+          b.classList.remove('is-pressed');
+          b.classList.add('is-holding');
           swap();
         }, LONG_PRESS_MS),
       };
     });
 
-    btn.addEventListener('pointermove', (e) => {
+    b.addEventListener('pointermove', (e) => {
       if (!press || press.id !== e.pointerId) return;
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > MOVE_SLOP) {
         press.moved = true;
         clearTimeout(press.timer);
-        btn.classList.remove('is-pressed');
+        b.classList.remove('is-pressed');
       }
     });
 
-    btn.addEventListener('pointerup', (e) => {
+    b.addEventListener('pointerup', (e) => {
       if (!press || press.id !== e.pointerId) return;
       const picking = press.picking;
       const held = performance.now() - press.t;
       const fire = !press.moved && !press.longFired && !(picking && held >= LONG_PRESS_MS);
       clearPress();
       if (!fire || locked) return;
-      if (picking) choose({ el: btn, shard, kind: 'right' });
-      else onTap(shard);
+      if (picking) {
+        if (isRight) choose({ el: btn, shard, kind: 'right' });
+        return;
+      }
+      fireTap();
     });
 
-    btn.addEventListener('pointercancel', clearPress);
-    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    b.addEventListener('pointercancel', clearPress);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
     // Клавиатура (Enter/Space) — как тап. Клики указателем обрабатываются в pointerup.
-    btn.addEventListener('click', (e) => {
+    b.addEventListener('click', (e) => {
       if (e.detail !== 0) return;
       if (locked) return;
-      if (picker) choose({ el: btn, shard, kind: 'right' });
-      else onTap(shard);
+      if (picker) {
+        if (isRight) choose({ el: btn, shard, kind: 'right' });
+        return;
+      }
+      fireTap();
     });
   }
+
+  bindSlot(btn, 'right');
+  if (leftBtn) bindSlot(leftBtn, 'left');
 
   startPicker();
   render();
@@ -301,11 +336,28 @@ export function createCrystalSlots({ onTap, onPick, haptic }) {
      * (3-я колонка 3-го ряда); всё в CSS-пикселях страницы.
      */
     isPicking: () => !!picker,
-    /** Спрятать правый слот до его появления «как 12-я карта». */
+    /**
+     * Спрятать оба слота до их появления «как карты»: левый — как 11-я карта (место слева от 10-й),
+     * правый — как 12-я. Левый во время пикера тоже спрятан (там кристалл пикера).
+     */
     hideUntilReveal() {
       awaitingReveal = true;
-      btn.classList.remove('slot-reveal-in', 'slot-reveal-fast');
-      btn.classList.add('slot-await');
+      awaitingLeft = true;
+      for (const b of slots) {
+        b.classList.remove('slot-reveal-in', 'slot-reveal-fast');
+        b.classList.add('slot-await');
+      }
+    },
+    isAwaitingLeft: () => awaitingLeft,
+    /** Показать левый слот с анимацией появления карты (fast — как при быстром вскрытии/волне). */
+    revealLeftAsCard(fast = false) {
+      if (!leftBtn || !awaitingLeft) return;
+      awaitingLeft = false;
+      leftBtn.classList.remove('slot-await');
+      leftBtn.classList.remove('slot-reveal-in', 'slot-reveal-fast');
+      void leftBtn.offsetWidth;
+      leftBtn.classList.add(fast ? 'slot-reveal-fast' : 'slot-reveal-in');
+      setTimeout(() => leftBtn.classList.remove('slot-reveal-in', 'slot-reveal-fast'), 900);
     },
     isAwaitingReveal: () => awaitingReveal,
     /** Показать слот с анимацией появления карты (fast — как при быстром вскрытии/волне). */
@@ -318,7 +370,7 @@ export function createCrystalSlots({ onTap, onPick, haptic }) {
       btn.classList.add(fast ? 'slot-reveal-fast' : 'slot-reveal-in');
       setTimeout(() => btn.classList.remove('slot-reveal-in', 'slot-reveal-fast'), 900);
     },
-    layout(card, frame, centerX, pick) {
+    layout(card, frame, centerX, pick, leftCenterX) {
       // Не залезать на 10-ю карту и не выходить за край канваса.
       const half = Math.max(20, Math.min(centerX - card.right, frame.right - centerX));
       const w = Math.max(44, Math.min(half * 2 * 0.92, card.width * 1.25));
@@ -327,6 +379,13 @@ export function createCrystalSlots({ onTap, onPick, haptic }) {
       btn.style.width = w.toFixed(2) + 'px';
       btn.style.height = h.toFixed(2) + 'px';
       btn.style.transform = 'translate(' + (centerX - w / 2).toFixed(2) + 'px, ' + (cy - h / 2).toFixed(2) + 'px)';
+      if (leftBtn) {
+        // Левый слот — зеркало правого относительно центра 10-й карты.
+        const lx = leftCenterX ?? (pick ? pick.leftX : (card.left + card.right) - centerX);
+        leftBtn.style.width = w.toFixed(2) + 'px';
+        leftBtn.style.height = h.toFixed(2) + 'px';
+        leftBtn.style.transform = 'translate(' + (lx - w / 2).toFixed(2) + 'px, ' + (cy - h / 2).toFixed(2) + 'px)';
+      }
       if (pick) {
         // Кристаллы пикера того же размера, что и кристалл слота.
         lastLayout = { cards: Object.assign(pick.cards.slice(), { tenthY: cy }), leftX: pick.leftX, w, h };
