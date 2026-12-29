@@ -37,6 +37,8 @@ export function initTelegram() {
   try {
     tg.ready?.();
     tg.expand?.();
+  // Свайп вниз не сворачивает мини-апп: не спорит со шторкой опций (Bot API 7.7+).
+  try { tg.disableVerticalSwipes?.(); } catch (e) { /* старый клиент */ }
     if (supportsFullscreen() && localStorage.getItem('raid-fullscreen') !== '0') {
       try { tg.requestFullscreen(); } catch {}
     }
