@@ -132,6 +132,15 @@ export const CRYSTAL_RED_VFX_CONFIG = {
     spreadX: 1.4,           // множитель разлёта в стороны по X
     duration: 0.11,        // за сколько набирается разлёт, с
     punch: 1,              // 1 — линейный разлёт без ease
+    // Направленный motion blur осколков в полёте: за осколком рисуются его полупрозрачные копии
+    // («призраки») назад вдоль вектора скорости. Длина смаза = скорость × exposure (с), поэтому смаз
+    // сильный на разлёте и пропадает, когда осколок останавливается. Без фильтров и render-texture.
+    motionBlur: {
+      ghosts: 8,           // число копий-призраков за осколком (шагов смаза)
+      exposure: 0.03,      // длина смаза = текущая скорость × это время, с
+      maxLength: 0.12,     // ограничение длины смаза, в высотах кристалла
+      alpha: 0.55,         // прозрачность ближней к осколку копии, к хвосту спадает
+    },
     spinSpeed: 0,       // максимальный поворот осколка, рад
     glowStart: 0.65,       // начальная яркость свечения осколков в момент раскола (стыкуется с endGlow)
     glowEnd: 1.0,          // итоговая яркость разгорания осколков к пику вспышки
@@ -698,8 +707,16 @@ export class CrystalRedEffect extends Container {
       s.flash = flash;
       s.flash2 = flash2;
       s.spec = spec;
+      const MB = C.shatter.motionBlur;
+      s.ghosts = [];
+      for (let g = 0; g < ((MB && MB.ghosts) || 0); g++) {
+        const ghost = new Sprite(Texture.EMPTY);
+        ghost.anchor.set(0.5);
+        ghost.visible = false;
+        s.ghosts.push(ghost);
+      }
       this.shards.push(s);
-      this.shatterLayer.addChild(halo, s, flash, flash2);
+      this.shatterLayer.addChild(halo, ...s.ghosts, s, flash, flash2);
     }
 
     // Лучи ПОВЕРХ кристалла (кромка + внутренние грани), additive — вспышка выходит из грани и заливает золото.
@@ -855,6 +872,7 @@ export class CrystalRedEffect extends Container {
     this.shards.forEach((s, i) => {
       const t = stex.shards[i];
       s.texture = t;
+      if (s.ghosts) for (const g of s.ghosts) g.texture = t;
       s.flash.texture = t;
       s.flash2.texture = t;
       // ox/oy — положение куска в цельном кристалле; направления разлёта dx/dy общие.
@@ -1063,7 +1081,7 @@ export class CrystalRedEffect extends Container {
     this.eyesLayer.visible = false;
     for (const eye of this.eyes) { eye.halo.alpha = 0; eye.core.alpha = 0; eye.hot.alpha = 0; eye.flare.alpha = 0; }
     this.shatterLayer.visible = false;
-    for (const s of this.shards) { s.rotation = 0; s.flash.rotation = 0; s.flash.alpha = 0; s.flash2.rotation = 0; s.flash2.alpha = 0; s.halo.alpha = 0; }
+    for (const s of this.shards) { if (s.ghosts) for (const g of s.ghosts) { g.visible = false; } s.rotation = 0; s.flash.rotation = 0; s.flash.alpha = 0; s.flash2.rotation = 0; s.flash2.alpha = 0; s.halo.alpha = 0; }
     this.playing = false;
     this.visible = false;
   }
@@ -1267,6 +1285,7 @@ export class CrystalRedEffect extends Container {
     const layer = this.shatterLayer;
     if (t < shockStart || t >= flashFull || !this.crystalTex) {
       layer.visible = false;
+      for (const s of this.shards) if (s.ghosts) for (const g of s.ghosts) g.visible = false;
       return;
     }
     layer.visible = true;
@@ -1300,6 +1319,45 @@ export class CrystalRedEffect extends Container {
       const haloSize = H * (0.28 + 0.26 * glowU);
       s.halo.width = s.halo.height = haloSize;
       s.halo.alpha = haloA;
+      this.updateShardMotionBlur(s, px, py, rot, scale, u, H, SH);
+    }
+  }
+
+  /**
+   * Направленный motion blur одного осколка: копии ставятся назад вдоль вектора скорости
+   * на длину «скорость × exposure», их прозрачность спадает к хвосту. Когда осколок стоит
+   * (разлёт закончился) или смаз короче ~1.5 px, копии скрываются.
+   */
+  updateShardMotionBlur(s, px, py, rot, scale, u, H, SH) {
+    const ghosts = s.ghosts;
+    if (!ghosts || !ghosts.length) return;
+    const MB = SH.motionBlur;
+    const sp = s.spec;
+    // de/dt: производная кривой разлёта e = 1 - (1 - u)^punch по времени.
+    const punch = SH.punch ?? 1;
+    const de = u < 1 ? (punch * Math.pow(1 - u, punch - 1)) / Math.max(0.001, SH.duration) : 0;
+    const vBase = SH.travel * sp.speedMul * H * de;
+    const vx = sp.dx * (SH.spreadX ?? 1) * vBase;
+    const vy = sp.dy * vBase;
+    const speed = Math.hypot(vx, vy);
+    let len = speed * ((MB && MB.exposure) ?? 0.03);
+    const maxLen = ((MB && MB.maxLength) ?? 0.12) * H;
+    if (len > maxLen) len = maxLen;
+    if (!(speed > 0) || len < 1.5) {
+      for (const g of ghosts) g.visible = false;
+      return;
+    }
+    const nx = vx / speed, ny = vy / speed;
+    const a0 = (MB && MB.alpha) ?? 0.55;
+    const n = ghosts.length;
+    for (let i = 0; i < n; i++) {
+      const g = ghosts[i];
+      const k = (i + 1) / n;
+      g.visible = true;
+      g.position.set(px - nx * len * k, py - ny * len * k);
+      g.rotation = rot;
+      g.scale.set(scale);
+      g.alpha = a0 * (1 - 0.85 * k);
     }
   }
 
