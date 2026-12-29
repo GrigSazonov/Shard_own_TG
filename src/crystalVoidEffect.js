@@ -141,6 +141,11 @@ export const CRYSTAL_VOID_VFX_CONFIG = {
       maxLength: 0.12,     // ограничение длины смаза, в высотах кристалла
       alpha: 0.55,         // прозрачность ближней к осколку копии, к хвосту спадает
     },
+    // Стоп-кадр разлёта: в момент holdAt (секунд после взрыва, поза из превью motion blur) осколки
+    // и их смаз замирают на holdFrames кадров (1 кадр ≈ 1/60 с), затем полёт продолжается с той же позы.
+    // Если кадр перескочил окно удержания, поза всё равно показывается на одном отрисованном кадре.
+    holdAt: 0.05,
+    holdFrames: 1,
     spinSpeed: 0,       // максимальный поворот осколка, рад
     glowStart: 0.65,       // начальная яркость свечения осколков в момент раскола (стыкуется с endGlow)
     glowEnd: 1.0,          // итоговая яркость разгорания осколков к пику вспышки
@@ -1005,6 +1010,9 @@ export class CrystalVoidEffect extends Container {
     this.t = 0;
     this.skipped = false;
     this.timeScale = 1;
+    this._holdStartAge = null;
+    this._holdShown = 0;
+    this._holdShift = 0;
     this.emberClock = 0;
     this.boltClock = 0;
     this.clearEmbers();
@@ -1290,7 +1298,9 @@ export class CrystalVoidEffect extends Container {
     const H = this.crystalH;
     const scale = H / this.crystalTex.height;
     const age = t - shockStart;
-    const u = clamp01(age / SH.duration);
+    // Полёт осколков: время с удержанием стоп-кадра (вспышка/свечение ниже идут по обычному age).
+    const flightAge = this.shardFlightAge(age, SH);
+    const u = clamp01(flightAge / SH.duration);
     const e = 1 - Math.pow(1 - u, SH.punch);
     const glowU = clamp01(age / Math.max(0.02, flashFull - shockStart));
     const glowA = lerp(SH.glowStart ?? 0.25, SH.glowEnd ?? 1.0, easeOut(glowU));
@@ -1319,6 +1329,44 @@ export class CrystalVoidEffect extends Container {
       s.halo.alpha = haloA;
       this.updateShardMotionBlur(s, px, py, rot, scale, u, H, SH);
     }
+  }
+
+  /**
+   * Время полёта осколков с учётом стоп-кадра. До holdAt совпадает с age. Начиная с holdAt
+   * поза держится holdAt, пока не пройдёт holdFrames/60 с и пока поза не была показана
+   * хотя бы на holdFrames отрисованных кадрах после первого кадра удержания (сам кадр holdAt
+   * плюс holdFrames дополнительных). Потом полёт продолжается, сдвинутый на фактическую
+   * длительность удержания, без скачка.
+   */
+  shardFlightAge(age, SH) {
+    const holdAt = SH.holdAt;
+    const holdFrames = SH.holdFrames ?? 0;
+    if (holdAt == null || !(holdFrames > 0) || age < holdAt) {
+      this._holdStartAge = null;
+      this._holdShown = 0;
+      this._holdShift = 0;
+      return age;
+    }
+    const holdDur = holdFrames / 60;
+    if (this._holdStartAge == null) {
+      // Первый отрисованный кадр на holdAt или позже: поза holdAt.
+      this._holdStartAge = age;
+      this._holdShown = 0;
+      return holdAt;
+    }
+    if (this._holdShift == null || this._holdShift === 0) {
+      const elapsed = age - this._holdStartAge;
+      if (this._holdShown < holdFrames || elapsed < holdDur - 1e-6) {
+        this._holdShown = (this._holdShown || 0) + 1;
+        this._holdLastAge = age;
+        return holdAt;
+      }
+      // Удержание закончилось: сдвиг = время от начала удержания до последнего удержанного кадра,
+      // но не меньше holdDur, чтобы следующий кадр уже ушёл дальше позы holdAt.
+      const lastHeld = (this._holdLastAge ?? this._holdStartAge) - this._holdStartAge;
+      this._holdShift = Math.max(holdDur, lastHeld + 1e-6) + (this._holdStartAge - holdAt);
+    }
+    return Math.max(holdAt, age - this._holdShift);
   }
 
   /**
