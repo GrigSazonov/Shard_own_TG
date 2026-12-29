@@ -624,6 +624,10 @@ async function boot() {
     // ровно когда текстуры кристалла готовы и анимация реально стартует.
     unlockCrystalAudio();
     setBusy(true);
+    // Каждое открытие через слот/пикер: слот полностью прячется (без полупрозрачного «призрака»
+    // busy-состояния) и возвращается как «12-я карта» во время раскрытия десятки.
+    crystalSlots.hideUntilReveal();
+    slotReveal = { mode: 'seq', t: 0, started10: false };
     hapticImpact('light');
     const onStart = () => {
       if (seq !== crystalPullSeq) return;
@@ -646,21 +650,13 @@ async function boot() {
 
   // ── Правый слот как «12-я карта» после первого открытия из стартового пикера ─────────────
   // Места: 10 карт, левое место рядом с 10-й картой = 11-е (пустое), правый слот = 12-е.
-  // Только для первого открытия из пикера: слот скрыт с момента тапа и появляется по логике
-  // раскрытия карт. Последующие открытия слот не прячут.
+  // При каждом открытии через слот или пикер слот скрыт с момента тапа и появляется по логике
+  // раскрытия карт.
   const SLOT_CARD_INDEX = 11;
   let slotReveal = null; // { mode: 'seq' | 'wave' | 'skip', t, started10 }
 
   function startPickerPull(shard) {
-    if (busy || crystalPullPending) return;
-    crystalSlots.hideUntilReveal();
-    slotReveal = { mode: 'seq', t: 0, started10: false };
     startCrystalTenPull(shard, crystalVfxByShard[shard]);
-    if (!crystalPullPending && !busy) {
-      // Открытие не стартовало — вернуть слот.
-      slotReveal = null;
-      crystalSlots.revealAsCard(true);
-    }
   }
 
   function showSlotAsCard(fast, clickSound) {

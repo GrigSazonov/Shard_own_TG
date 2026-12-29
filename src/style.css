@@ -589,10 +589,10 @@ button:disabled {
 }
 
 /* Приглушение на время открытия (VFX кристалла + раскрытие десятки) */
+/* Заблокированный слот остаётся обычным на вид, пока скрыт/показан по логике раскрытия;
+   полупрозрачное приглушение (opacity 0.32) выглядело как «тень» кристалла во время открытия. */
 .crystal-slot:disabled,
 .crystal-slot.is-locked {
-  opacity: 0.32;
-  filter: saturate(0.4);
   pointer-events: none;
   cursor: default;
 }
@@ -1010,14 +1010,20 @@ button.crystal-slot.pick-out .cs-bob {
 
 @keyframes pick-fade {
   from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(0.8); }
+  to { opacity: 0; transform: scale(0.8); visibility: hidden; }
+}
+
+.crystal-pick.pick-out {
+  pointer-events: none;
 }
 
 /* Правый слот ждёт своего появления «как 12-я карта» */
 button.crystal-slot.slot-await,
 button.crystal-slot.slot-await:disabled,
 button.crystal-slot.slot-await.is-locked {
-  opacity: 0;
+  opacity: 0 !important;
+  visibility: hidden;
+  transition: none;
   pointer-events: none;
 }
 
