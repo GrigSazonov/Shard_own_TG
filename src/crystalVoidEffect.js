@@ -163,7 +163,8 @@ export const CRYSTAL_VOID_VFX_CONFIG = {
       movePow: 1.0,        // разгон смещения
       rot: 0.32,           // поворот к концу полёта, рад (в сторону полёта)
       side: 0,
-      fadeStart: 0.7,      // с какой доли полёта пряжка начинает таять
+      fadeStart: 0.15,     // с какой доли полёта пряжка начинает таять
+      fadeEnd: 0.45,       // к какой доле полёта пряжка полностью исчезает (до выхода за кадр)
     },
     spinSpeed: 0,       // максимальный поворот осколка, рад
     glowStart: 0.65,       // начальная яркость свечения осколков в момент раскола (стыкуется с endGlow)
@@ -1403,7 +1404,7 @@ export class CrystalVoidEffect extends Container {
       x: side * (B.dx ?? 0.95) * mv * H,
       y: (B.dy ?? -0.3) * mv * H,
       rot: side * (B.rot ?? 0.32) * mv,
-      alpha: u <= fadeStart ? 1 : 1 - clamp01((u - fadeStart) / Math.max(0.001, 1 - fadeStart)),
+      alpha: u <= fadeStart ? 1 : 1 - clamp01((u - fadeStart) / Math.max(0.001, (B.fadeEnd ?? 1) - fadeStart)),
     };
   }
 
