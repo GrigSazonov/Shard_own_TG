@@ -773,8 +773,8 @@ button.sd-bar::after {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -36px;
-  height: 36px;
+  bottom: -72px;
+  height: 72px;
 }
 
 button.sd-bar:hover:not(:disabled) {
