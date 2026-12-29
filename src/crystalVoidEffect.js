@@ -1,4 +1,5 @@
-import { Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Assets, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
+import { ZoomBlurFilter } from 'pixi-filters/zoom-blur';
 
 // ── Настройки эффекта ВОЙД (фиолетового) кристалла (всё крутится отсюда) ─────────────────────────
 export const CRYSTAL_VOID_VFX_CONFIG = {
@@ -136,10 +137,21 @@ export const CRYSTAL_VOID_VFX_CONFIG = {
     // («призраки») назад вдоль вектора скорости. Длина смаза = скорость × exposure (с), поэтому смаз
     // сильный на разлёте и пропадает, когда осколок останавливается. Без фильтров и render-texture.
     motionBlur: {
+      enabled: false,      // призраки-копии выключены: вместо них радиальный zoom blur (zoomBlur)
       ghosts: 8,           // число копий-призраков за осколком (шагов смаза)
       exposure: 0.03,      // длина смаза = текущая скорость × это время, с
       maxLength: 0.12,     // ограничение длины смаза, в высотах кристалла
       alpha: 0.55,         // прозрачность ближней к осколку копии, к хвосту спадает
+    },
+    // Радиальный zoom blur слоя осколков: смаз тянется от центра кристалла наружу, вдоль разлёта.
+    // Сила = strength × (текущая скорость / скорость в начале разлёта): максимум на взрыве,
+    // держится на стоп-кадре holdAt и падает до 0, когда осколки останавливаются (фильтр снимается).
+    zoomBlur: {
+      enabled: true,
+      strength: 0.35,      // сила на пике разлёта (0.3–0.4)
+      innerRadius: 12,     // радиус у центра, где смаза почти нет, px
+      maxKernelSize: 24,   // выборок на пиксель (меньше — дешевле)
+      resolution: 1,       // разрешение фильтра; 1 — дешевле на телефонах с DPR 2–3
     },
     // Стоп-кадр разлёта: в момент holdAt (секунд после взрыва, поза из превью motion blur) осколки
     // и их смаз замирают на holdFrames кадров (1 кадр ≈ 1/60 с), затем полёт продолжается с той же позы.
@@ -690,6 +702,14 @@ export class CrystalVoidEffect extends Container {
     this.shatterLayer = new Container();
     this.shatterLayer.visible = false;
     this.crystalRig.addChild(this.shatterLayer);
+    // Сами осколки — в отдельном контейнере, на него вешается zoom blur.
+    // Ореолы лежат под ним, без фильтра (иначе мягкие пятна растягиваются в лучи через весь экран).
+    // Светящиеся копии (flash/flash2) лежат выше, вне фильтра.
+    this.shardHaloLayer = new Container();
+    this.shardBlurLayer = new Container();
+    this.shardFlashLayer = new Container();
+    this.shatterLayer.addChild(this.shardHaloLayer, this.shardBlurLayer, this.shardFlashLayer);
+    this.zoomBlur = null;
     this.shards = [];
     for (const spec of C.shatter.shards) {
       const halo = new Sprite(this.glowTex);
@@ -712,14 +732,16 @@ export class CrystalVoidEffect extends Container {
       s.spec = spec;
       const MB = C.shatter.motionBlur;
       s.ghosts = [];
-      for (let g = 0; g < ((MB && MB.ghosts) || 0); g++) {
+      for (let g = 0; g < (MB && MB.enabled ? (MB.ghosts || 0) : 0); g++) {
         const ghost = new Sprite(Texture.EMPTY);
         ghost.anchor.set(0.5);
         ghost.visible = false;
         s.ghosts.push(ghost);
       }
       this.shards.push(s);
-      this.shatterLayer.addChild(halo, ...s.ghosts, s, flash, flash2);
+      this.shardHaloLayer.addChild(halo);
+      this.shardBlurLayer.addChild(...s.ghosts, s);
+      this.shardFlashLayer.addChild(flash, flash2);
     }
 
     // Лучи ПОВЕРХ кристалла (кромка + внутренние грани), additive — вспышка выходит из грани и заливает золото.
@@ -1291,6 +1313,7 @@ export class CrystalVoidEffect extends Container {
     const layer = this.shatterLayer;
     if (t < shockStart || t >= flashFull || !this.crystalTex) {
       layer.visible = false;
+      if (this.shardBlurLayer && this.shardBlurLayer.filters) this.shardBlurLayer.filters = null;
       for (const s of this.shards) if (s.ghosts) for (const g of s.ghosts) g.visible = false;
       return;
     }
@@ -1327,8 +1350,51 @@ export class CrystalVoidEffect extends Container {
       const haloSize = H * (0.28 + 0.26 * glowU);
       s.halo.width = s.halo.height = haloSize;
       s.halo.alpha = haloA;
-      this.updateShardMotionBlur(s, px, py, rot, scale, u, H, SH);
+      if (SH.motionBlur && SH.motionBlur.enabled) this.updateShardMotionBlur(s, px, py, rot, scale, u, H, SH);
     }
+    this.updateShardZoomBlur(u, H, SH);
+  }
+
+  /**
+   * Радиальный zoom blur слоя осколков. Центр — центр кристалла (0,0 crystalRig) в пикселях
+   * текстуры фильтра: filterArea задан симметрично вокруг центра, поэтому центр кристалла —
+   * центр области фильтра. Сила пропорциональна скорости разлёта; на стоп-кадре скорость
+   * берётся из замороженного u, поэтому смаз держится. Когда осколки стоят, фильтр снимается.
+   */
+  updateShardZoomBlur(u, H, SH) {
+    const ZB = SH.zoomBlur;
+    const layer = this.shardBlurLayer;
+    if (!ZB || ZB.enabled === false) {
+      if (layer.filters) layer.filters = null;
+      return;
+    }
+    const punch = SH.punch ?? 1;
+    const speedK = u < 1 ? Math.pow(1 - u, punch - 1) : 0; // относительно скорости при u = 0
+    const strength = (ZB.strength ?? 0.35) * speedK;
+    if (!(strength > 0.005)) {
+      if (layer.filters) layer.filters = null;
+      return;
+    }
+    if (!this.zoomBlur) {
+      this.zoomBlur = new ZoomBlurFilter({
+        strength: 0,
+        innerRadius: ZB.innerRadius ?? 12,
+        radius: -1,
+        maxKernelSize: ZB.maxKernelSize ?? 24,
+      });
+      this.zoomBlur.resolution = ZB.resolution ?? 1;
+      this.zoomBlur.padding = 4;
+    }
+    // Область фильтра: симметричный квадрат вокруг центра кристалла, с запасом на разлёт.
+    const half = H * (0.75 + SH.travel * Math.max(1, SH.spreadX ?? 1) * 1.3 + 0.1);
+    const area = layer.filterArea;
+    if (!area || Math.abs(area.width - half * 2) > 0.5) {
+      layer.filterArea = new Rectangle(-half, -half, half * 2, half * 2);
+    }
+    const res = this.zoomBlur.resolution ?? 1;
+    this.zoomBlur.strength = strength;
+    this.zoomBlur.center = { x: half * res, y: half * res };
+    if (!layer.filters || layer.filters.length === 0) layer.filters = [this.zoomBlur];
   }
 
   /**
