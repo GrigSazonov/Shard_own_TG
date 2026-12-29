@@ -254,8 +254,7 @@ async function boot() {
     set2: document.getElementById('set2'),
   };
 
-  // Три кнопки вскрытия десятки (жёлтый / красный / войд) — порядок в DOM фиксированный.
-  // Слоты кристаллов слева/справа от 10-й карты (заменили три цветные кнопки VFX).
+  // Слот кристалла справа от 10-й карты, ровно под картой 3-й колонки 3-го ряда (заменил кнопки VFX).
   function layoutCrystalSlots() {
     if (!crystalSlots) return;
     const pos = slotPosition(9, 10); // 10-я карта в раскладке десятки, даже если карт сейчас нет
@@ -265,9 +264,14 @@ async function boot() {
     const cy = rect.top + root.baseY + pos.y * sc;
     const hw = (CARD_W / 2) * sc;
     const hh = (CARD_H / 2) * sc;
+    // Карта над слотом: 3-я колонка 3-го ряда (индекс 8 в раскладке десятки 3-3-3-1).
+    const above = slotPosition(8, 10);
+    const aboveX = rect.left + root.baseX + above.x * sc;
+    if (import.meta.env.DEV) window.__slotDbg = { rect: [rect.left, rect.top], baseX: root.baseX, baseY: root.baseY, sc, tenth: pos, above, cards: cards.map((c) => [c.x, c.y]) };
     crystalSlots.layout(
       { left: cx - hw, right: cx + hw, top: cy - hh, bottom: cy + hh, width: hw * 2, height: hh * 2 },
       { left: rect.left, right: rect.right },
+      aboveX,
     );
   }
 
@@ -948,6 +952,7 @@ async function boot() {
   });
 
   if (import.meta.env.DEV) {
+    window.__cardPos = () => cards.map((c) => [c.x, c.y]);
     window.__summon = (rarities) => summon(rarities.length, rarities);
     window.__speed = 1;
     window.__faces = () =>

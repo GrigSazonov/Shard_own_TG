@@ -1,11 +1,13 @@
-// Слоты кристаллов: две «кнопки» слева и справа от 10-й карты (одиночной в последнем ряду 3-3-3-1).
+// Слот кристалла: одна «кнопка» справа от 10-й карты (одиночной в последнем ряду 3-3-3-1),
+// по центру под картой 3-й колонки 3-го ряда. Слева от 10-й карты пусто (оставлено на потом).
 // Тап по слоту = то же, что раньше делала цветная кнопка VFX этого кристалла.
-// Долгое нажатие (~450 мс) меняет кристалл слота на скрытый третий (с анимацией и лёгкой вибрацией).
-// Раскладка слотов хранится в localStorage.
+// Долгое нажатие (~450 мс) перебирает кристаллы по кругу: жёлтый → красный → войд → жёлтый …
+// (с анимацией и лёгкой вибрацией). Текущий кристалл хранится в localStorage.
 
-const STORE_KEY = 'raid-crystal-slots';
-const SHARDS = ['ancient', 'mythical', 'void'];
-const DEFAULT_SLOTS = ['ancient', 'void']; // слева жёлтый, справа войд; красный скрыт
+const STORE_KEY = 'raid-crystal-slot';
+const OLD_STORE_KEY = 'raid-crystal-slots'; // прежняя пара слотов [левый, правый]
+const SHARDS = ['ancient', 'mythical', 'void']; // порядок перебора
+const DEFAULT_SHARD = 'ancient'; // жёлтый
 const LONG_PRESS_MS = 450;
 const MOVE_SLOP = 10; // px: сдвиг больше — не тап и не долгое нажатие
 const SWAP_OUT_MS = 160;
@@ -18,22 +20,26 @@ const ART = {
 };
 const LABEL = { ancient: 'жёлтый кристалл', mythical: 'красный кристалл', void: 'кристалл войда' };
 
-function loadSlots() {
+function loadShard() {
   try {
-    const v = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-    if (Array.isArray(v) && v.length === 2 && v[0] !== v[1] && v.every((s) => SHARDS.includes(s))) return v;
+    const v = localStorage.getItem(STORE_KEY);
+    if (SHARDS.includes(v)) return v;
+    // Миграция со старой пары слотов: берём кристалл правого слота, если он там был сохранён.
+    const old = JSON.parse(localStorage.getItem(OLD_STORE_KEY) || 'null');
+    if (Array.isArray(old) && SHARDS.includes(old[1])) return old[1];
   } catch {}
-  return [...DEFAULT_SLOTS];
+  return DEFAULT_SHARD;
 }
 
-function saveSlots(slots) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(slots)); } catch {}
+function saveShard(shard) {
+  try { localStorage.setItem(STORE_KEY, shard); } catch {}
 }
 
 export function createCrystalSlots({ onTap, haptic }) {
   const rootEl = document.getElementById('crystal-slots');
   const buttons = [...rootEl.querySelectorAll('button.crystal-slot')];
-  let slots = loadSlots();
+  const btn = buttons[0];
+  let shard = loadShard();
   let locked = false;
 
   // Предзагрузка картинок всех трёх кристаллов.
@@ -43,35 +49,31 @@ export function createCrystalSlots({ onTap, haptic }) {
     if (img.decode) img.decode().catch(() => {});
   }
 
-  const hiddenShard = () => SHARDS.find((s) => !slots.includes(s));
+  const nextShard = () => SHARDS[(SHARDS.indexOf(shard) + 1) % SHARDS.length];
 
-  function render(i) {
-    const btn = buttons[i];
-    const shard = slots[i];
+  function render() {
     btn.dataset.shard = shard;
     const img = btn.querySelector('.cs-img');
     if (img.getAttribute('src') !== ART[shard]) img.src = ART[shard];
-    btn.setAttribute('aria-label', 'Открыть десятку: ' + LABEL[shard] + '. Долгое нажатие — сменить на ' + LABEL[hiddenShard()]);
+    btn.setAttribute('aria-label', 'Открыть десятку: ' + LABEL[shard] + '. Долгое нажатие — сменить на ' + LABEL[nextShard()]);
   }
 
-  function swap(i) {
-    const btn = buttons[i];
-    slots[i] = hiddenShard();
-    saveSlots(slots);
+  function swap() {
+    shard = nextShard();
+    saveShard(shard);
     try { haptic?.('light'); } catch {}
     btn.classList.remove('cs-swap-in');
     btn.classList.add('cs-swap-out');
     setTimeout(() => {
-      render(i);
+      render();
       btn.classList.remove('cs-swap-out');
       void btn.offsetWidth;
       btn.classList.add('cs-swap-in');
-      buttons.forEach((_, k) => { if (k !== i) render(k); });
       setTimeout(() => btn.classList.remove('cs-swap-in'), 360);
     }, SWAP_OUT_MS);
   }
 
-  buttons.forEach((btn, i) => {
+  {
     let press = null;
 
     const clearPress = () => {
@@ -99,7 +101,7 @@ export function createCrystalSlots({ onTap, haptic }) {
           press.longFired = true;
           btn.classList.remove('is-pressed');
           btn.classList.add('is-holding');
-          swap(i);
+          swap();
         }, LONG_PRESS_MS),
       };
     });
@@ -117,7 +119,7 @@ export function createCrystalSlots({ onTap, haptic }) {
       if (!press || press.id !== e.pointerId) return;
       const fire = !press.moved && !press.longFired;
       clearPress();
-      if (fire && !locked) onTap(slots[i]);
+      if (fire && !locked) onTap(shard);
     });
 
     btn.addEventListener('pointercancel', clearPress);
@@ -125,15 +127,15 @@ export function createCrystalSlots({ onTap, haptic }) {
     // Клавиатура (Enter/Space) — как тап. Клики указателем обрабатываются в pointerup.
     btn.addEventListener('click', (e) => {
       if (e.detail !== 0) return;
-      if (!locked) onTap(slots[i]);
+      if (!locked) onTap(shard);
     });
-  });
+  }
 
-  buttons.forEach((_, i) => render(i));
+  render();
 
   return {
     buttons,
-    getSlots: () => [...slots],
+    getShard: () => shard,
     setLocked(v) {
       locked = v;
       for (const btn of buttons) {
@@ -142,20 +144,19 @@ export function createCrystalSlots({ onTap, haptic }) {
       }
     },
     /**
-     * Ставит слоты по бокам 10-й карты.
-     * card — прямоугольник 10-й карты в CSS-пикселях страницы, frame — прямоугольник канваса.
+     * Ставит слот справа от 10-й карты.
+     * card — прямоугольник 10-й карты, frame — канвас, centerX — центр X карты над слотом
+     * (3-я колонка 3-го ряда); всё в CSS-пикселях страницы.
      */
-    layout(card, frame) {
-      const sideW = card.left - frame.left;
-      const w = Math.max(44, Math.min(sideW * 0.92, card.width * 1.25));
+    layout(card, frame, centerX) {
+      // Не залезать на 10-ю карту и не выходить за край канваса.
+      const half = Math.max(20, Math.min(centerX - card.right, frame.right - centerX));
+      const w = Math.max(44, Math.min(half * 2 * 0.92, card.width * 1.25));
       const h = Math.max(60, card.height * 0.98);
       const cy = (card.top + card.bottom) / 2;
-      const centers = [(frame.left + card.left) / 2, (card.right + frame.right) / 2];
-      buttons.forEach((btn, i) => {
-        btn.style.width = w.toFixed(1) + 'px';
-        btn.style.height = h.toFixed(1) + 'px';
-        btn.style.transform = 'translate(' + (centers[i] - w / 2).toFixed(1) + 'px, ' + (cy - h / 2).toFixed(1) + 'px)';
-      });
+      btn.style.width = w.toFixed(2) + 'px';
+      btn.style.height = h.toFixed(2) + 'px';
+      btn.style.transform = 'translate(' + (centerX - w / 2).toFixed(2) + 'px, ' + (cy - h / 2).toFixed(2) + 'px)';
     },
   };
 }
