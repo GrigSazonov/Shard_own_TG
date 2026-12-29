@@ -16,7 +16,7 @@ export const CRYSTAL_VFX_CONFIG = {
   },
 
   crystal: {
-    url: 'assets/vfx/crystal_temp.png',
+    url: 'assets/vfx/crystal_yellow_v1.webp',
     heightRatio: 0.56,     // высота кристалла относительно высоты сцены
     centerY: 0.55,         // центр эффекта по высоте сцены
     shakeStart: 0.96,      // амплитуда тряски в начале, px
@@ -137,15 +137,15 @@ export const CRYSTAL_VFX_CONFIG = {
     glowEnd: 1.0,          // итоговая яркость разгорания осколков к пику вспышки
     haloEnd: 0.75,         // мягкий золотисто-белый ореол вокруг каждого осколка
     shards: [
-      { url: 'assets/vfx/shards/shard_0.png', ox: -0.0723, oy: 0.2231, dx: -0.3808, dy: 0.9247, speedMul: 1.0, spin: -1 },
-      { url: 'assets/vfx/shards/shard_1.png', ox: -0.0029, oy: -0.0298, dx: 0.2913, dy: -0.9566, speedMul: 0.9, spin: 0.6 },
-      { url: 'assets/vfx/shards/shard_2.png', ox: 0.0747, oy: 0.1763, dx: 0.4658, dy: 0.8849, speedMul: 1.0, spin: 1 },
-      { url: 'assets/vfx/shards/shard_3.png', ox: 0.0811, oy: -0.207, dx: 0.2633, dy: -0.9647, speedMul: 1.1, spin: -0.7 },
-      { url: 'assets/vfx/shards/shard_4.png', ox: -0.085, oy: -0.2417, dx: -0.3642, dy: -0.9313, speedMul: 1.05, spin: -0.5 },
-      { url: 'assets/vfx/shards/shard_5.png', ox: 0.1191, oy: -0.2285, dx: 0.3603, dy: -0.9328, speedMul: 1.2, spin: 0.8 },
-      { url: 'assets/vfx/shards/shard_6.png', ox: -0.0796, oy: -0.3091, dx: -0.2248, dy: -0.9744, speedMul: 1.2, spin: -0.9 },
-      { url: 'assets/vfx/shards/shard_7.png', ox: 0.2197, oy: 0.0737, dx: 0.959, dy: 0.2834, speedMul: 1.1, spin: 1.1 },
-      { url: 'assets/vfx/shards/shard_8.png', ox: -0.1807, oy: -0.0835, dx: -0.8908, dy: -0.4544, speedMul: 1.1, spin: -1.1 },
+      { url: 'assets/vfx/shards_yellow_v1/shard_0.webp', ox: -0.0723, oy: 0.2231, dx: -0.3808, dy: 0.9247, speedMul: 1.0, spin: -1 },
+      { url: 'assets/vfx/shards_yellow_v1/shard_1.webp', ox: -0.0029, oy: -0.0298, dx: 0.2913, dy: -0.9566, speedMul: 0.9, spin: 0.6 },
+      { url: 'assets/vfx/shards_yellow_v1/shard_2.webp', ox: 0.0747, oy: 0.1763, dx: 0.4658, dy: 0.8849, speedMul: 1.0, spin: 1 },
+      { url: 'assets/vfx/shards_yellow_v1/shard_3.webp', ox: 0.0811, oy: -0.207, dx: 0.2633, dy: -0.9647, speedMul: 1.1, spin: -0.7 },
+      { url: 'assets/vfx/shards_yellow_v1/shard_4.webp', ox: -0.085, oy: -0.2417, dx: -0.3642, dy: -0.9313, speedMul: 1.05, spin: -0.5 },
+      { url: 'assets/vfx/shards_yellow_v1/shard_5.webp', ox: 0.1191, oy: -0.2285, dx: 0.3603, dy: -0.9328, speedMul: 1.2, spin: 0.8 },
+      { url: 'assets/vfx/shards_yellow_v1/shard_6.webp', ox: -0.0796, oy: -0.3091, dx: -0.2248, dy: -0.9744, speedMul: 1.2, spin: -0.9 },
+      { url: 'assets/vfx/shards_yellow_v1/shard_7.webp', ox: 0.2197, oy: 0.0737, dx: 0.959, dy: 0.2834, speedMul: 1.1, spin: 1.1 },
+      { url: 'assets/vfx/shards_yellow_v1/shard_8.webp', ox: -0.1807, oy: -0.0835, dx: -0.8908, dy: -0.4544, speedMul: 1.1, spin: -1.1 },
     ],
   },
 
@@ -199,6 +199,51 @@ export const CRYSTAL_VFX_CONFIG = {
       { name: 'right', x: 0.0413,  y: 0.1258, angleDeg: -26.9, width: 0.0673, height: 0.0373 },
     ],
   },
+
+  // Два варианта арта жёлтого (священного) кристалла: при каждом открытии случайно (50/50) выбирается один.
+  // v1 — прежний арт, v2 — новый арт с бронзовым крылатым шлемом-маской. У каждого свои осколки,
+  // свои смещения осколков ox/oy и свои параметры свечения глаз. Остальное (лучи, молнии, тайминг) общее.
+  // Оба варианта грузятся заранее в load().
+  variants: [
+    {
+      name: 'v1',
+      url: 'assets/vfx/crystal_yellow_v1.webp',
+      shards: [
+        { url: 'assets/vfx/shards_yellow_v1/shard_0.webp', ox: -0.0723, oy: 0.2231 },
+        { url: 'assets/vfx/shards_yellow_v1/shard_1.webp', ox: -0.0029, oy: -0.0298 },
+        { url: 'assets/vfx/shards_yellow_v1/shard_2.webp', ox: 0.0747, oy: 0.1763 },
+        { url: 'assets/vfx/shards_yellow_v1/shard_3.webp', ox: 0.0811, oy: -0.207 },
+        { url: 'assets/vfx/shards_yellow_v1/shard_4.webp', ox: -0.085, oy: -0.2417 },
+        { url: 'assets/vfx/shards_yellow_v1/shard_5.webp', ox: 0.1191, oy: -0.2285 },
+        { url: 'assets/vfx/shards_yellow_v1/shard_6.webp', ox: -0.0796, oy: -0.3091 },
+        { url: 'assets/vfx/shards_yellow_v1/shard_7.webp', ox: 0.2197, oy: 0.0737 },
+        { url: 'assets/vfx/shards_yellow_v1/shard_8.webp', ox: -0.1807, oy: -0.0835 },
+      ],
+      eyes: [
+        { name: 'left',  x: -0.0513, y: 0.1259, angleDeg: 29.5,  width: 0.0653, height: 0.0365 },
+        { name: 'right', x: 0.0413,  y: 0.1258, angleDeg: -26.9, width: 0.0673, height: 0.0373 },
+      ],
+    },
+    {
+      name: 'v2',
+      url: 'assets/vfx/crystal_yellow_v2.webp',
+      shards: [
+        { url: 'assets/vfx/shards_yellow_v2/shard_0.webp', ox: -0.0723, oy: 0.2231 },
+        { url: 'assets/vfx/shards_yellow_v2/shard_1.webp', ox: -0.0029, oy: -0.0298 },
+        { url: 'assets/vfx/shards_yellow_v2/shard_2.webp', ox: 0.0737, oy: 0.1758 },
+        { url: 'assets/vfx/shards_yellow_v2/shard_3.webp', ox: 0.0811, oy: -0.207 },
+        { url: 'assets/vfx/shards_yellow_v2/shard_4.webp', ox: -0.085, oy: -0.2417 },
+        { url: 'assets/vfx/shards_yellow_v2/shard_5.webp', ox: 0.1177, oy: -0.228 },
+        { url: 'assets/vfx/shards_yellow_v2/shard_6.webp', ox: -0.0796, oy: -0.3086 },
+        { url: 'assets/vfx/shards_yellow_v2/shard_7.webp', ox: 0.2192, oy: 0.0737 },
+        { url: 'assets/vfx/shards_yellow_v2/shard_8.webp', ox: -0.1807, oy: -0.0835 },
+      ],
+      eyes: [
+        { name: 'left',  x: -0.0513, y: 0.1259, angleDeg: 29.5,  width: 0.0653, height: 0.0365 },
+        { name: 'right', x: 0.0413,  y: 0.1258, angleDeg: -26.9, width: 0.0673, height: 0.0373 },
+      ],
+    },
+  ],
 
   glow: {
     color: 0xffb23a,
@@ -773,20 +818,50 @@ export class CrystalEffect extends Container {
     if (this.crystalTex) return Promise.resolve();
     if (this._loadPromise) return this._loadPromise;
     const base = import.meta.env.BASE_URL;
-    this._loadPromise = Promise.all([
-      Assets.load(this.crystalUrl),
-      ...CRYSTAL_VFX_CONFIG.shatter.shards.map((s) => Assets.load(base + s.url)),
-    ]).then(([crystalTex, ...texs]) => {
-      this.crystalTex = crystalTex;
-      this.crystal.texture = crystalTex;
-      this.crystalGlow.texture = crystalTex;
-      this.shards.forEach((s, i) => { s.texture = texs[i]; s.flash.texture = texs[i]; s.flash2.texture = texs[i]; });
+    const variants = CRYSTAL_VFX_CONFIG.variants;
+    // Грузим оба варианта арта (кристалл + осколки), чтобы смена варианта не давала заминки.
+    this._loadPromise = Promise.all(variants.map((v) => Promise.all([
+      Assets.load(base + v.url),
+      ...v.shards.map((sh) => Assets.load(base + sh.url)),
+    ]))).then((loaded) => {
+      this.variantTextures = loaded.map(([crystalTex, ...shardTexs]) => ({ crystal: crystalTex, shards: shardTexs }));
+      this.crystalTex = loaded[0][0];
+      this.applyVariant(Math.floor(Math.random() * variants.length));
       this.layout();
     }).catch((err) => {
       this._loadPromise = null;
       throw err;
     });
     return this._loadPromise;
+  }
+
+  /** Ставит вариант арта: текстуру кристалла, текстуры осколков, их ox/oy и параметры глаз. */
+  applyVariant(index) {
+    const variants = CRYSTAL_VFX_CONFIG.variants;
+    const v = variants[index];
+    const tex = this.variantTextures && this.variantTextures[index];
+    if (!v || !tex) return;
+    this.variantIndex = index;
+    this.crystalTex = tex.crystal;
+    this.crystal.texture = tex.crystal;
+    this.crystalGlow.texture = tex.crystal;
+    this.shards.forEach((s, i) => {
+      const t = tex.shards[i];
+      s.texture = t;
+      s.flash.texture = t;
+      s.flash2.texture = t;
+      // ox/oy — положение куска в цельном кристалле; направления разлёта dx/dy общие.
+      s.spec.ox = v.shards[i].ox;
+      s.spec.oy = v.shards[i].oy;
+    });
+    this.eyes.forEach((eye, i) => { if (v.eyes[i]) eye.spec = v.eyes[i]; });
+  }
+
+  /** Случайный выбор варианта 50/50 на каждое открытие. */
+  rollVariant() {
+    const n = CRYSTAL_VFX_CONFIG.variants.length;
+    this.applyVariant(Math.floor(Math.random() * n));
+    this.layout();
   }
 
   rebuildPortal() {
@@ -862,6 +937,8 @@ export class CrystalEffect extends Container {
     this.skipQueued = false;
     if (!this.crystalTex) await this.load();
     if (id !== this.playId) return;
+    // Кристалл до клика не виден (эффект скрыт), поэтому вариант выбираем в начале каждого открытия.
+    this.rollVariant();
     this.reset();
     this.onComplete = typeof onComplete === 'function' ? onComplete : null;
     this.playing = true;
