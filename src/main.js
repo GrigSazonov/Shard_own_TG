@@ -272,7 +272,20 @@ async function boot() {
       { left: cx - hw, right: cx + hw, top: cy - hh, bottom: cy + hh, width: hw * 2, height: hh * 2 },
       { left: rect.left, right: rect.right },
       aboveX,
+      pickerLayout(rect, sc),
     );
+  }
+
+  // Стартовый пикер: центры всех 10 мест карт раскладки десятки и центр левого места рядом с 10-й картой
+  // (зеркало правого слота — под картой 1-й колонки 3-го ряда, индекс 6).
+  function pickerLayout(rect, sc) {
+    const cards = [];
+    for (let i = 0; i < 10; i++) {
+      const p = slotPosition(i, 10);
+      cards.push({ x: rect.left + root.baseX + p.x * sc, y: rect.top + root.baseY + p.y * sc });
+    }
+    const col1 = slotPosition(6, 10);
+    return { cards, leftX: rect.left + root.baseX + col1.x * sc };
   }
 
   const COLLECTION_SET = '2';

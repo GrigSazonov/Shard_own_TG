@@ -488,7 +488,7 @@ button:disabled {
   z-index: 4;
 }
 
-button.crystal-slot {
+.crystal-slot {
   min-width: 0;
   position: absolute;
   left: 0;
@@ -508,14 +508,14 @@ button.crystal-slot {
   will-change: transform;
 }
 
-button.crystal-slot:hover:not(:disabled),
-button.crystal-slot:active:not(:disabled) {
+.crystal-slot:hover:not(:disabled),
+.crystal-slot:active:not(:disabled) {
   filter: none;
   transform: none;
   background: none;
 }
 
-button.crystal-slot .cs-bob {
+.crystal-slot .cs-bob {
   position: absolute;
   inset: 0;
   display: flex;
@@ -525,11 +525,11 @@ button.crystal-slot .cs-bob {
   pointer-events: none;
 }
 
-button.crystal-slot[data-side="right"] .cs-bob {
+.crystal-slot[data-side="right"] .cs-bob {
   animation-delay: -1.6s;
 }
 
-button.crystal-slot .cs-img {
+.crystal-slot .cs-img {
   display: block;
   height: 100%;
   width: auto;
@@ -542,19 +542,19 @@ button.crystal-slot .cs-img {
   user-select: none;
 }
 
-button.crystal-slot[data-side="right"] .cs-img {
+.crystal-slot[data-side="right"] .cs-img {
   animation-delay: -1.6s;
 }
 
-button.crystal-slot[data-shard="ancient"] { --cs-glow: rgba(255, 206, 84, 0.6); }
-button.crystal-slot[data-shard="mythical"] { --cs-glow: rgba(255, 70, 70, 0.6); }
-button.crystal-slot[data-shard="void"] { --cs-glow: rgba(186, 110, 255, 0.65); }
+.crystal-slot[data-shard="ancient"] { --cs-glow: rgba(255, 206, 84, 0.6); }
+.crystal-slot[data-shard="mythical"] { --cs-glow: rgba(255, 70, 70, 0.6); }
+.crystal-slot[data-shard="void"] { --cs-glow: rgba(186, 110, 255, 0.65); }
 
-button.crystal-slot.is-pressed .cs-img {
+.crystal-slot.is-pressed .cs-img {
   transform: scale(0.92);
 }
 
-button.crystal-slot.is-holding .cs-img {
+.crystal-slot.is-holding .cs-img {
   transform: scale(1.08);
 }
 
@@ -569,11 +569,11 @@ button.crystal-slot.is-holding .cs-img {
 }
 
 /* Смена кристалла по долгому нажатию: сжатие с уходом → появление с «попом» */
-button.crystal-slot.cs-swap-out .cs-img {
+.crystal-slot.cs-swap-out .cs-img {
   animation: cs-swap-out 0.16s ease-in forwards;
 }
 
-button.crystal-slot.cs-swap-in .cs-img {
+.crystal-slot.cs-swap-in .cs-img {
   animation: cs-swap-in 0.34s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
 }
 
@@ -589,22 +589,22 @@ button.crystal-slot.cs-swap-in .cs-img {
 }
 
 /* Приглушение на время открытия (VFX кристалла + раскрытие десятки) */
-button.crystal-slot:disabled,
-button.crystal-slot.is-locked {
+.crystal-slot:disabled,
+.crystal-slot.is-locked {
   opacity: 0.32;
   filter: saturate(0.4);
   pointer-events: none;
   cursor: default;
 }
 
-button.crystal-slot:disabled .cs-bob,
-button.crystal-slot:disabled .cs-img {
+.crystal-slot:disabled .cs-bob,
+.crystal-slot:disabled .cs-img {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button.crystal-slot .cs-bob,
-  button.crystal-slot .cs-img {
+  .crystal-slot .cs-bob,
+  .crystal-slot .cs-img {
     animation: none;
   }
 }
@@ -944,4 +944,60 @@ button.sd-bar:active:not(:disabled) {
   font-weight: 800;
   color: #f3e2ad;
   text-shadow: 0 0 14px rgba(194, 60, 255, 0.55);
+}
+
+/* ── Стартовый выбор кристалла: кристаллы на всех местах карт + левое место рядом с 10-й картой ── */
+.crystal-slot .cs-fly {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.crystal-pick {
+  cursor: pointer;
+  animation: pick-appear 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+
+@keyframes pick-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Пока идёт выбор, остальные кристаллы уже не ловят касания */
+#crystal-slots.picker-choosing .crystal-pick,
+#crystal-slots.picker-choosing .crystal-slot {
+  pointer-events: none;
+}
+
+.crystal-pick.pick-out .cs-fly {
+  animation: pick-out 0.42s ease-in forwards;
+}
+
+@keyframes pick-out {
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(0.25); opacity: 0; }
+}
+
+.crystal-pick.pick-chosen {
+  z-index: 2;
+}
+
+.crystal-pick.pick-arrived .cs-fly {
+  opacity: 0;
+  transition: opacity 0.08s linear;
+}
+
+/* Правый слот ждёт прилёта выбранного кристалла: его собственный кристалл мягко уходит */
+.crystal-slot.pick-target-wait .cs-img {
+  animation: pick-target-wait 0.5s ease-in forwards;
+}
+
+@keyframes pick-target-wait {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0.15; transform: scale(0.7); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crystal-pick { animation: none; }
 }
