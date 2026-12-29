@@ -31,7 +31,9 @@ const LAYOUTS = {
     labelGap: 0,
     // 2-line names fill the 60px inter-row gap tightly; width clamped to column pitch (178) minus margin
     labelStyle: { fontSize: 27, lineHeight: 25, jokeFontSize: 22, jokeLineHeight: 24, maxW: 164 },
-    zoomScale: 4.12,
+    // 30.12: zoomed card was ~3% too big in frame (bottom panel lost the VFX button row on 29.12,
+    // so on height-limited screens the whole scene scaled up) -> 4.12 * 0.97
+    zoomScale: 3.996,
     // zoomed label keeps its previous on-screen size instead of scaling with the bigger card
     zoomLabelScale: 2.06,
     zoomCardTop: 203,
@@ -963,11 +965,10 @@ async function boot() {
     return singleZoomJumped ? ZOOM_SCALE : SINGLE_APPEAR_SCALE;
   }
 
-  /** x1-карта: до скачка по центру (там же, где одиночная карта на сетке), после скачка — на месте обычного zoom. */
+  /** x1-карта: всегда в центре обычного zoom-просмотра, поэтому скачок размера не сдвигает карту. */
   function placeSingleZoom() {
     if (!zoomCard) return;
-    const y = singleZoomJumped ? zoomTargetY() : slotPosition(0, 1).y;
-    zoomCard.position.set(W / 2, y);
+    zoomCard.position.set(W / 2, zoomTargetY());
     zoomCard.scale.set(singleZoomScale());
   }
 
@@ -1042,9 +1043,8 @@ async function boot() {
     zoomCard.setLabelStyle(layout.labelStyle);
     if (layout.zoomLabelScale) zoomCard.setLabelScale(layout.zoomLabelScale / ZOOM_SCALE);
     sourceCard.spent = false;
-    // x1: появление в центре, в 2,5 раза больше маленькой карты; до полного zoom — скачком
-    // в начале финальной фазы (settle), перед сканированием; вместе со скачком карта
-    // встаёт на обычное место zoom-просмотра.
+    // x1: появление в центре zoom-просмотра, в 2,5 раза больше маленькой карты; до полного zoom —
+    // скачком на месте в начале финальной фазы (settle), перед сканированием.
     singleZoomJumped = false;
     zoomLayer.addChild(zoomCard);
     placeSingleZoom();
