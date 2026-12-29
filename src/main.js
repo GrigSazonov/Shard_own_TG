@@ -13,6 +13,7 @@ import { preloadCrystalAudio, unlockCrystalAudio, playCrystalAudio, skipCrystalA
 import { preloadCardAppearAudio, playCardAppearAudio, playCardRevealClickAudio } from './cardAudio.js';
 import { initTelegram, hapticImpact, createCloudSync, COLLECTION_RESET_VERSION, supportsFullscreen, isFullscreen, setFullscreen, onFullscreenChange } from './telegram.js';
 import { createSettingsDrawer } from './settingsDrawer.js';
+import { createCrystalSlots } from './crystalSlots.js';
 import { CARD_W, CARD_H, DEFAULT_BG, mixColor, makeSparkTexture, makeRayTexture, makeGlowTexture, makeSpikeTexture, makeDissolveMap } from './art.js';
 
 // Orientation mode: 'portrait' (strict vertical, current), 'landscape' (reserved), 'auto' (follow window aspect).
@@ -166,6 +167,7 @@ async function boot() {
     };
   }
 
+  let crystalSlots = null;
   function fit() {
     const next = getLayout();
     const orientationChanged = next.portrait !== layout.portrait;
@@ -208,6 +210,7 @@ async function boot() {
     root.baseX = (vw - W * s) / 2;
     root.baseY = Math.max(0, (availH - H * s) / 2);
     root.position.set(root.baseX, root.baseY);
+    layoutCrystalSlots();
     const pad = 40;
     const covX = -root.baseX / s - pad;
     const covY = -root.baseY / s - pad;
@@ -252,9 +255,21 @@ async function boot() {
   };
 
   // Три кнопки вскрытия десятки (жёлтый / красный / войд) — порядок в DOM фиксированный.
-  const crystalButtons = ['test-crystal-vfx', 'test-crystal-red-vfx', 'test-crystal-void-vfx']
-    .map((id) => document.getElementById(id))
-    .filter(Boolean);
+  // Слоты кристаллов слева/справа от 10-й карты (заменили три цветные кнопки VFX).
+  function layoutCrystalSlots() {
+    if (!crystalSlots) return;
+    const pos = slotPosition(9, 10); // 10-я карта в раскладке десятки, даже если карт сейчас нет
+    const rect = app.canvas.getBoundingClientRect();
+    const sc = root.scale.x;
+    const cx = rect.left + root.baseX + pos.x * sc;
+    const cy = rect.top + root.baseY + pos.y * sc;
+    const hw = (CARD_W / 2) * sc;
+    const hh = (CARD_H / 2) * sc;
+    crystalSlots.layout(
+      { left: cx - hw, right: cx + hw, top: cy - hh, bottom: cy + hh, width: hw * 2, height: hh * 2 },
+      { left: rect.left, right: rect.right },
+    );
+  }
 
   const COLLECTION_SET = '2';
 
@@ -340,10 +355,7 @@ async function boot() {
   function setBusy(v) {
     busy = v;
     // Пока идёт VFX кристалла или открытие десятки — все три кнопки заблокированы и приглушены.
-    for (const btn of crystalButtons) {
-      btn.disabled = v;
-      btn.classList.toggle('is-locked', v);
-    }
+    if (crystalSlots) crystalSlots.setLocked(v);
     if (v) summonedAt = performance.now();
   }
 
@@ -624,13 +636,11 @@ async function boot() {
     setBusy(false);
   }
 
-  const bindCrystalPull = (id, shard) => {
-    const btn = document.getElementById(id);
-    if (btn) btn.addEventListener('click', () => startCrystalTenPull(shard, crystalVfxByShard[shard]));
-  };
-  bindCrystalPull('test-crystal-vfx', 'ancient');
-  bindCrystalPull('test-crystal-red-vfx', 'mythical');
-  bindCrystalPull('test-crystal-void-vfx', 'void');
+  crystalSlots = createCrystalSlots({
+    onTap: (shard) => startCrystalTenPull(shard, crystalVfxByShard[shard]),
+    haptic: hapticImpact,
+  });
+  layoutCrystalSlots();
 
   ui.double.addEventListener('change', () => {
     for (const shard of Object.values(SHARDS)) shard.gacha.state.double = ui.double.checked;

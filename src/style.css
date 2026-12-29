@@ -480,55 +480,132 @@ button:disabled {
   touch-action: pan-y;
 }
 
-/* Фиксированный ряд трёх кнопок вскрытия: не переносится и не меняет порядок */
-#crystal-buttons {
-  display: flex;
-  flex-wrap: nowrap;
-  justify-content: center;
-  align-items: center;
-  gap: 8px 10px;
-  flex: 0 0 auto;
-  max-width: 100%;
+/* ── Слоты кристаллов слева и справа от 10-й карты (вместо трёх цветных кнопок VFX) ── */
+#crystal-slots {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
 }
 
-button.test-vfx {
+button.crystal-slot {
   min-width: 0;
-  flex: 0 0 auto;
-  white-space: nowrap;
-  transition: opacity 0.25s ease, filter 0.25s ease, transform 0.15s ease;
-  background: linear-gradient(#8a5a1a, #3d2608);
-  border-color: #ffcf6a;
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.25s ease, filter 0.25s ease;
+  will-change: transform;
 }
 
-button.test-vfx.test-vfx-red {
-  background: linear-gradient(#8a1a1a, #3d0808);
-  border-color: #ff6a5a;
+button.crystal-slot:hover:not(:disabled),
+button.crystal-slot:active:not(:disabled) {
+  filter: none;
+  transform: none;
+  background: none;
 }
 
-button.test-vfx.test-vfx-void {
-  background: linear-gradient(#6b21a8, #2e1065);
-  border-color: #c77dff;
+button.crystal-slot .cs-bob {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: cs-bob 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+button.crystal-slot[data-side="right"] .cs-bob {
+  animation-delay: -1.6s;
+}
+
+button.crystal-slot .cs-img {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 6px var(--cs-glow, rgba(255, 220, 120, 0.55)));
+  animation: cs-glow 3.2s ease-in-out infinite;
+  transition: transform 0.12s ease;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+button.crystal-slot[data-side="right"] .cs-img {
+  animation-delay: -1.6s;
+}
+
+button.crystal-slot[data-shard="ancient"] { --cs-glow: rgba(255, 206, 84, 0.6); }
+button.crystal-slot[data-shard="mythical"] { --cs-glow: rgba(255, 70, 70, 0.6); }
+button.crystal-slot[data-shard="void"] { --cs-glow: rgba(186, 110, 255, 0.65); }
+
+button.crystal-slot.is-pressed .cs-img {
+  transform: scale(0.92);
+}
+
+button.crystal-slot.is-holding .cs-img {
+  transform: scale(1.08);
+}
+
+@keyframes cs-bob {
+  0%, 100% { transform: translateY(-2.5%); }
+  50% { transform: translateY(2.5%); }
+}
+
+@keyframes cs-glow {
+  0%, 100% { opacity: 0.86; }
+  50% { opacity: 1; }
+}
+
+/* Смена кристалла по долгому нажатию: сжатие с уходом → появление с «попом» */
+button.crystal-slot.cs-swap-out .cs-img {
+  animation: cs-swap-out 0.16s ease-in forwards;
+}
+
+button.crystal-slot.cs-swap-in .cs-img {
+  animation: cs-swap-in 0.34s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+
+@keyframes cs-swap-out {
+  from { transform: scale(1) rotate(0deg); opacity: 1; }
+  to { transform: scale(0.2) rotate(-25deg); opacity: 0; }
+}
+
+@keyframes cs-swap-in {
+  0% { transform: scale(0.2) rotate(25deg); opacity: 0; }
+  60% { transform: scale(1.14) rotate(-4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
 }
 
 /* Приглушение на время открытия (VFX кристалла + раскрытие десятки) */
-button.test-vfx:disabled,
-button.test-vfx.is-locked {
+button.crystal-slot:disabled,
+button.crystal-slot.is-locked {
   opacity: 0.32;
   filter: saturate(0.4);
   pointer-events: none;
   cursor: default;
-  transform: none;
 }
 
-@media (max-width: 768px) {
-  #crystal-buttons {
-    gap: 6px;
-  }
+button.crystal-slot:disabled .cs-bob,
+button.crystal-slot:disabled .cs-img {
+  animation-play-state: paused;
 }
 
-@media (max-width: 520px) {
-  #crystal-buttons {
-    gap: 4px 5px;
+@media (prefers-reduced-motion: reduce) {
+  button.crystal-slot .cs-bob,
+  button.crystal-slot .cs-img {
+    animation: none;
   }
 }
 
