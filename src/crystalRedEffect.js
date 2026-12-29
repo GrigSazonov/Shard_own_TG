@@ -846,14 +846,20 @@ export class CrystalRedEffect extends Container {
     this.crystalTex = tex.crystal;
     this.crystal.texture = tex.crystal;
     this.crystalGlow.texture = tex.crystal;
+    // При взрыве разлетаются осколки ДРУГОГО варианта арта (v1 -> осколки v2, v2 -> осколки v1),
+    // со своими ox/oy этого набора осколков. Сам кристалл и свечение глаз остаются от выбранного варианта.
+    const shardIdx = variants.length > 1 ? (index + 1) % variants.length : index;
+    const sv = variants[shardIdx];
+    const stex = this.variantTextures[shardIdx];
+    this.shardVariantIndex = shardIdx;
     this.shards.forEach((s, i) => {
-      const t = tex.shards[i];
+      const t = stex.shards[i];
       s.texture = t;
       s.flash.texture = t;
       s.flash2.texture = t;
       // ox/oy — положение куска в цельном кристалле; направления разлёта dx/dy общие.
-      s.spec.ox = v.shards[i].ox;
-      s.spec.oy = v.shards[i].oy;
+      s.spec.ox = sv.shards[i].ox;
+      s.spec.oy = sv.shards[i].oy;
     });
     this.eyes.forEach((eye, i) => { if (v.eyes[i]) eye.spec = v.eyes[i]; });
   }
