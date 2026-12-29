@@ -191,8 +191,11 @@ async function boot() {
         c.position.set(pos.x, pos.y);
       });
       if (zoomCard && zoomPhase === 'reveal') {
-        zoomCard.position.set(W / 2, zoomTargetY());
-        zoomCard.scale.set(ZOOM_SCALE);
+        if (singleZoomActive) placeSingleZoom();
+        else {
+          zoomCard.position.set(W / 2, zoomTargetY());
+          zoomCard.scale.set(ZOOM_SCALE);
+        }
       }
     }
     const vw = getFrameWidth();
@@ -877,6 +880,7 @@ async function boot() {
   // ── Zoom-просмотр карты ───────────────────────────────────────────────────────
   const ZOOM_FLY = 0.3;
   const ZOOM_DISMISS = 0.25;
+  let zoomDismissFrom = 0;
   let zoomT = 0;
   let zoomFromX = 0, zoomFromY = 0;
   const DIM_HOLD = 4;
@@ -951,6 +955,27 @@ async function boot() {
   // На сетке её копия скрыта до закрытия просмотра; после закрытия она стоит открытой по центру,
   // а оба слота кристаллов возвращаются с анимацией появления.
   let singleZoomActive = false;
+  let singleZoomJumped = false;
+  const SINGLE_APPEAR_SCALE = 2.5;
+
+  /** Текущий масштаб x1-карты: 2.5 до скачка, полный zoom после. */
+  function singleZoomScale() {
+    return singleZoomJumped ? ZOOM_SCALE : SINGLE_APPEAR_SCALE;
+  }
+
+  /** x1-карта: до скачка по центру (там же, где одиночная карта на сетке), после скачка — на месте обычного zoom. */
+  function placeSingleZoom() {
+    if (!zoomCard) return;
+    const y = singleZoomJumped ? zoomTargetY() : slotPosition(0, 1).y;
+    zoomCard.position.set(W / 2, y);
+    zoomCard.scale.set(singleZoomScale());
+  }
+
+  /** Начало финальной фазы появления (settle) — сразу перед завершением и сканированием. */
+  function singleSettleStart(card) {
+    const p = card.phases;
+    return p.intro + p.burn + p.white + p.color;
+  }
 
   function summonSingleZoom() {
     stopWaveSweep();
@@ -993,12 +1018,12 @@ async function boot() {
       const pop = c.pop;
       const n = r === 'mythical' ? 130 : r === 'legendary' ? 90 : r === 'epic' ? 55 : 25;
       const speed = r === 'mythical' ? 520 : r === 'legendary' ? 420 : r === 'epic' ? 320 : 220;
-      particles.burst(c.x, c.y, color, n, speed * Math.sqrt(ZOOM_SCALE), (CARD_W / 2) * pop * ZOOM_SCALE, (CARD_H / 2) * pop * ZOOM_SCALE);
+      particles.burst(c.x, c.y, color, n, speed * Math.sqrt(fxScale()), (CARD_W / 2) * pop * fxScale(), (CARD_H / 2) * pop * fxScale());
       if (r === 'mythical') {
-        lightning.strike(c.x, c.y - (CARD_H / 2) * pop * ZOOM_SCALE, 0xff3c6e);
+        lightning.strike(c.x, c.y - (CARD_H / 2) * pop * fxScale(), 0xff3c6e);
         hapticImpact('heavy');
       } else if (r === 'legendary') {
-        lightning.strike(c.x, c.y - (CARD_H / 2) * pop * ZOOM_SCALE, 0xffe7a0);
+        lightning.strike(c.x, c.y - (CARD_H / 2) * pop * fxScale(), 0xffe7a0);
         hapticImpact('heavy');
       } else if (r === 'epic') {
         hapticImpact('medium');
@@ -1010,14 +1035,19 @@ async function boot() {
       }
     }, sourceCard.face, { uhd });
     zoomCard.onAppear = () => playCardAppearAudio();
+    // Размер эффектов вспышки — по текущему размеру карты (до скачка x1-карта меньше полного zoom).
+    const fxScale = () => Math.abs(zoomCard.scale.x) || ZOOM_SCALE;
     zoomSource = sourceCard;
     zoomCard.setLabelGap(layout.labelGap ?? 6);
     zoomCard.setLabelStyle(layout.labelStyle);
     if (layout.zoomLabelScale) zoomCard.setLabelScale(layout.zoomLabelScale / ZOOM_SCALE);
     sourceCard.spent = false;
-    zoomCard.scale.set(ZOOM_SCALE);
-    zoomCard.position.set(W / 2, zoomTargetY());
+    // x1: появление в центре, в 2,5 раза больше маленькой карты; до полного zoom — скачком
+    // в начале финальной фазы (settle), перед сканированием; вместе со скачком карта
+    // встаёт на обычное место zoom-просмотра.
+    singleZoomJumped = false;
     zoomLayer.addChild(zoomCard);
+    placeSingleZoom();
     zoomCard.start({ fast: false });
     zoomPhase = 'reveal';
     zoomT = 0;
@@ -1058,7 +1088,12 @@ async function boot() {
     }
     const r = zoomCard.hero.rarity;
     const color = RARITY[r].color;
-    particles.burst(W / 2, H / 2, color, 60, 300, CARD_W * ZOOM_SCALE * 0.4, CARD_H * ZOOM_SCALE * 0.4);
+    // x1 до скачка меньше полного zoom — закрытие и его частицы от текущего размера.
+    const zs = singleZoomActive ? (Math.abs(zoomCard.scale.x) || ZOOM_SCALE) : ZOOM_SCALE;
+    zoomDismissFrom = zs;
+    const bx = singleZoomActive ? zoomCard.x : W / 2;
+    const by = singleZoomActive ? zoomCard.y : H / 2;
+    particles.burst(bx, by, color, 60, 300, CARD_W * zs * 0.4, CARD_H * zs * 0.4);
     zoomPhase = 'dismiss';
     zoomT = 0;
   }
@@ -1098,7 +1133,13 @@ async function boot() {
 
     if (zoomPhase === 'reveal') {
       zoomCard.update(dt);
-      zoomCard.scale.set(ZOOM_SCALE);
+      if (singleZoomActive) {
+        // Скачок до максимального размера в начале финальной фазы, перед сканированием.
+        if (!singleZoomJumped && zoomCard.t >= singleSettleStart(zoomCard)) singleZoomJumped = true;
+        placeSingleZoom();
+      } else {
+        zoomCard.scale.set(ZOOM_SCALE);
+      }
       if (zoomCard.done) zoomCard.startHiresScan();
       return;
     }
@@ -1106,7 +1147,7 @@ async function boot() {
     if (zoomPhase === 'dismiss') {
       const p = Math.min(zoomT / ZOOM_DISMISS, 1);
       zoomCard.alpha = 1 - p;
-      zoomCard.scale.set(ZOOM_SCALE * (1 - p * 0.3));
+      zoomCard.scale.set((zoomDismissFrom || ZOOM_SCALE) * (1 - p * 0.3));
       if (p >= 1) {
         zoomLayer.removeChild(zoomCard);
         zoomCard.destroy({ children: true });
@@ -1150,6 +1191,7 @@ async function boot() {
     window.__cardPos = () => cards.map((c) => [c.x, c.y]);
     window.__summon = (rarities) => summon(rarities.length, rarities);
     window.__speed = 1;
+    window.__zoom = () => zoomCard ? { phase: zoomPhase, single: singleZoomActive, jumped: singleZoomJumped, scale: +zoomCard.scale.x.toFixed(3), x: zoomCard.x, y: zoomCard.y, t: +zoomCard.t.toFixed(3), settle: +singleSettleStart(zoomCard).toFixed(3), total: +zoomCard.total.toFixed(3), done: zoomCard.done, scan: !!zoomCard.scan, rarity: zoomCard.hero.rarity, labelScale: +zoomCard.label.scale.y.toFixed(3) } : null;
     window.__faces = () =>
       cards.map((c) => ({ key: c.hero.key, face: c.face, name: c.hero.name, joke: c.hero.joke, label: c.label.text, suit: c.hero.suit, rarity: c.hero.rarity, tier: c.hero.tier, sx: +c.scale.x.toFixed(3), spent: !!c.spent, alpha: +c.alpha.toFixed(2), visible: c.visible }));
     window.__cards = () =>
