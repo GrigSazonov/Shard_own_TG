@@ -1001,3 +1001,43 @@ button.sd-bar:active:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   .crystal-pick { animation: none; }
 }
+
+/* Первый тап по пикеру запускает открытие: все кристаллы пикера, включая правый слот, быстро гаснут */
+.crystal-slot.pick-out .cs-fly,
+button.crystal-slot.pick-out .cs-bob {
+  animation: pick-fade 0.22s ease-out forwards;
+}
+
+@keyframes pick-fade {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.8); }
+}
+
+/* Правый слот ждёт своего появления «как 12-я карта» */
+button.crystal-slot.slot-await,
+button.crystal-slot.slot-await:disabled,
+button.crystal-slot.slot-await.is-locked {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Появление как у карты: проявление с лёгким «попом» и свечением */
+button.crystal-slot.slot-reveal-in .cs-img {
+  animation: slot-reveal-in 0.7s ease-out backwards;
+}
+
+button.crystal-slot.slot-reveal-fast .cs-img {
+  animation: slot-reveal-fast 0.4s ease-out backwards;
+}
+
+@keyframes slot-reveal-in {
+  0% { opacity: 0; transform: scale(0.7); filter: drop-shadow(0 0 0 var(--cs-glow, rgba(255, 220, 120, 0.55))) brightness(2.2); }
+  35% { opacity: 1; transform: scale(1.12); filter: drop-shadow(0 0 18px var(--cs-glow, rgba(255, 220, 120, 0.55))) brightness(1.6); }
+  100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 6px var(--cs-glow, rgba(255, 220, 120, 0.55))) brightness(1); }
+}
+
+@keyframes slot-reveal-fast {
+  0% { opacity: 0; transform: scale(0.75); filter: drop-shadow(0 0 0 var(--cs-glow, rgba(255, 220, 120, 0.55))) brightness(2.4); }
+  45% { opacity: 1; transform: scale(1.1); filter: drop-shadow(0 0 16px var(--cs-glow, rgba(255, 220, 120, 0.55))) brightness(1.5); }
+  100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 6px var(--cs-glow, rgba(255, 220, 120, 0.55))) brightness(1); }
+}

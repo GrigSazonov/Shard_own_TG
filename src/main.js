@@ -442,6 +442,7 @@ async function boot() {
     renderStats();
     setBusy(true);
     nextIdx = 0;
+    if (slotReveal && n === 10) slotReveal = { mode: opts.instantWave ? 'wave' : 'seq', t: 0, started10: false };
     if (opts.instantWave && n > 1) {
       startWaveReveal();
       return;
@@ -542,6 +543,7 @@ async function boot() {
 
   function skip() {
     hapticImpact('light');
+    if (slotReveal && slotReveal.mode === 'seq') slotReveal = { mode: 'skip', t: 0 };
     cards.forEach((c, i) => {
       if (c.revealing) return;
       const diagonal = (i % GRID.cols) + Math.floor(i / GRID.cols);
@@ -642,6 +644,62 @@ async function boot() {
     });
   }
 
+  // ── Правый слот как «12-я карта» после первого открытия из стартового пикера ─────────────
+  // Места: 10 карт, левое место рядом с 10-й картой = 11-е (пустое), правый слот = 12-е.
+  // Только для первого открытия из пикера: слот скрыт с момента тапа и появляется по логике
+  // раскрытия карт. Последующие открытия слот не прячут.
+  const SLOT_CARD_INDEX = 11;
+  let slotReveal = null; // { mode: 'seq' | 'wave' | 'skip', t, started10 }
+
+  function startPickerPull(shard) {
+    if (busy || crystalPullPending) return;
+    crystalSlots.hideUntilReveal();
+    slotReveal = { mode: 'seq', t: 0, started10: false };
+    startCrystalTenPull(shard, crystalVfxByShard[shard]);
+    if (!crystalPullPending && !busy) {
+      // Открытие не стартовало — вернуть слот.
+      slotReveal = null;
+      crystalSlots.revealAsCard(true);
+    }
+  }
+
+  function showSlotAsCard(fast, clickSound) {
+    if (!slotReveal) return;
+    slotReveal = null;
+    crystalSlots.revealAsCard(fast);
+    if (clickSound) playCardRevealClickAudio();
+    else playCardAppearAudio();
+  }
+
+  function updateSlotReveal(dt) {
+    const sr = slotReveal;
+    if (!sr || crystalPullPending || cards.length < 10) return;
+    if (sr.mode === 'wave') {
+      // Волна свечений после скипа кристалла: слот встаёт в волну на своём месте (индекс 11).
+      sr.t += dt;
+      if (sr.t >= SLOT_CARD_INDEX * GLOW_WAVE_STEP) showSlotAsCard(true, true);
+      return;
+    }
+    if (sr.mode === 'skip') {
+      // Клик-скип: диагональная волна, диагональ слота = колонка 2 + ряд 3.
+      sr.t += dt;
+      const diagonal = (SLOT_CARD_INDEX % GRID.cols) + Math.floor(SLOT_CARD_INDEX / GRID.cols);
+      if (sr.t >= SKIP_WAVE_START + diagonal * WAVE_STEP) showSlotAsCard(true, true);
+      return;
+    }
+    // Последовательное раскрытие: 11-е место пустое, поэтому слот (12-е) стартует через два
+    // интервала передачи после начала 10-й карты — как если бы 11-я карта была.
+    const tenth = cards[9];
+    if (!tenth || !tenth.started) return;
+    if (!sr.started10) {
+      sr.started10 = true;
+      sr.t = 0;
+      sr.gap = tenth.handoff;
+    }
+    sr.t += dt;
+    if (sr.t >= 2 * sr.gap) showSlotAsCard(false, false);
+  }
+
   // Обычные кнопки открытия во время VFX отменяют ожидающую десятку,
   // чтобы она не появилась поверх нового открытия после конца анимации.
   function cancelPendingCrystalPull() {
@@ -651,10 +709,12 @@ async function boot() {
     activeCrystalVfx = null;
     stopAllCrystalVfx();
     setBusy(false);
+    if (slotReveal) showSlotAsCard(true, false);
   }
 
   crystalSlots = createCrystalSlots({
     onTap: (shard) => startCrystalTenPull(shard, crystalVfxByShard[shard]),
+    onPick: (shard) => startPickerPull(shard),
     haptic: hapticImpact,
   });
   layoutCrystalSlots();
@@ -990,6 +1050,7 @@ async function boot() {
     for (const c of cards) c.update(dt);
     updateWaveSweep(dt);
     advanceQueue();
+    updateSlotReveal(dt);
     if (busy && !crystalPullPending && cards.every((c) => c.done)) setBusy(false);
     app.canvas.style.cursor = zoomIsOpen() ? 'pointer' : canSkip() ? 'pointer' : '';
 

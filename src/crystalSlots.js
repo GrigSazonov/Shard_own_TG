@@ -18,9 +18,7 @@ const DEFAULT_SHARD = 'ancient'; // жёлтый
 const LONG_PRESS_MS = 450;
 const MOVE_SLOP = 10; // px: сдвиг больше — не тап и не долгое нажатие
 const SWAP_OUT_MS = 160;
-const PICK_FADE_MS = 420; // остальные кристаллы пикера: сжатие + угасание
-const PICK_FLY_MS = 560; // выбранный кристалл: перелёт в правый слот
-const PICK_FLY_DELAY_MS = 90;
+const PICK_OUT_MS = 220; // быстрое угасание кристаллов пикера, когда начинается открытие
 
 const BASE = import.meta.env.BASE_URL || './';
 const ART = {
@@ -45,7 +43,7 @@ function saveShard(shard) {
   try { localStorage.setItem(STORE_KEY, shard); } catch {}
 }
 
-export function createCrystalSlots({ onTap, haptic }) {
+export function createCrystalSlots({ onTap, onPick, haptic }) {
   const rootEl = document.getElementById('crystal-slots');
   const buttons = [...rootEl.querySelectorAll('button.crystal-slot')];
   const btn = buttons[0];
@@ -159,56 +157,24 @@ export function createCrystalSlots({ onTap, haptic }) {
     const chosen = item.shard;
     shard = chosen;
     saveShard(chosen);
-    try { haptic?.('light'); } catch {}
     rootEl.classList.add('picker-choosing');
-
-    const target = btn.getBoundingClientRect();
-    const tx = (target.left + target.right) / 2;
-    const ty = (target.top + target.bottom) / 2;
-    const isRight = item.kind === 'right';
-
-    for (const it of picker.items) {
-      if (it.el === item.el) continue;
-      it.el.classList.add('pick-out');
-    }
-    if (!isRight) {
-      btn.classList.add('pick-target-wait');
-      const r = item.el.getBoundingClientRect();
-      const fly = item.el.querySelector('.cs-fly');
-      const dx = tx - (r.left + r.right) / 2;
-      const dy = ty - (r.top + r.bottom) / 2;
-      item.el.classList.add('pick-chosen');
-      // Небольшая дуга: сначала чуть вверх, потом к слоту.
-      fly.animate(
-        [
-          { transform: 'translate(0px, 0px) scale(1)', offset: 0 },
-          { transform: 'translate(' + (dx * 0.45).toFixed(1) + 'px, ' + (dy * 0.45 - Math.min(60, Math.abs(dx) * 0.25 + 24)).toFixed(1) + 'px) scale(1.12)', offset: 0.5 },
-          { transform: 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(1)', offset: 1 },
-        ],
-        { duration: PICK_FLY_MS, delay: PICK_FLY_DELAY_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' },
-      );
-    }
-
-    const total = isRight ? PICK_FADE_MS + 60 : PICK_FLY_MS + PICK_FLY_DELAY_MS;
+    // Первый тап сразу открывает десятку выбранного цвета. Все кристаллы пикера, включая правый слот,
+    // быстро гаснут; правый слот потом появится как «12-я карта» во время раскрытия десятки.
+    for (const it of picker.items) it.el.classList.add('pick-out');
+    btn.classList.add('pick-out');
+    setShard(chosen);
+    onPick ? onPick(chosen) : onTap(chosen);
     setTimeout(() => {
-      // Прилёт: правый слот показывает выбранный цвет с «попом».
-      btn.classList.remove('pick-target-wait', 'is-picker');
-      setShard(chosen);
-      btn.classList.remove('cs-swap-in');
-      void btn.offsetWidth;
-      btn.classList.add('cs-swap-in');
-      setTimeout(() => btn.classList.remove('cs-swap-in'), 360);
-      if (!isRight) item.el.classList.add('pick-arrived');
-    }, isRight ? 0 : total - 40);
-    setTimeout(() => {
+      if (!picker) return;
       for (const it of picker.items) it.el.remove();
       picker = null;
+      btn.classList.remove('pick-out', 'is-picker');
       rootEl.classList.remove('picker-on', 'picker-choosing');
       render();
-    }, total + 80);
+    }, PICK_OUT_MS + 40);
   }
 
-
+  let awaitingReveal = false;
 
   function swap() {
     shard = nextShard();
@@ -335,6 +301,23 @@ export function createCrystalSlots({ onTap, haptic }) {
      * (3-я колонка 3-го ряда); всё в CSS-пикселях страницы.
      */
     isPicking: () => !!picker,
+    /** Спрятать правый слот до его появления «как 12-я карта». */
+    hideUntilReveal() {
+      awaitingReveal = true;
+      btn.classList.remove('slot-reveal-in', 'slot-reveal-fast');
+      btn.classList.add('slot-await');
+    },
+    isAwaitingReveal: () => awaitingReveal,
+    /** Показать слот с анимацией появления карты (fast — как при быстром вскрытии/волне). */
+    revealAsCard(fast = false) {
+      if (!awaitingReveal) return;
+      awaitingReveal = false;
+      btn.classList.remove('slot-await');
+      btn.classList.remove('slot-reveal-in', 'slot-reveal-fast');
+      void btn.offsetWidth;
+      btn.classList.add(fast ? 'slot-reveal-fast' : 'slot-reveal-in');
+      setTimeout(() => btn.classList.remove('slot-reveal-in', 'slot-reveal-fast'), 900);
+    },
     layout(card, frame, centerX, pick) {
       // Не залезать на 10-ю карту и не выходить за край канваса.
       const half = Math.max(20, Math.min(centerX - card.right, frame.right - centerX));
