@@ -137,15 +137,15 @@ export const CRYSTAL_RED_VFX_CONFIG = {
     glowEnd: 1.0,          // итоговая яркость разгорания осколков к пику вспышки
     haloEnd: 0.75,         // мягкий золотисто-белый ореол вокруг каждого осколка
     shards: [
-      { url: 'assets/vfx/shards_red/shard_0.png', ox: 0.0, oy: 0.1729, dx: -0.099, dy: 0.9951, speedMul: 1.0, spin: -1 },
-      { url: 'assets/vfx/shards_red/shard_1.png', ox: 0.0591, oy: -0.2837, dx: 0.1549, dy: -0.9879, speedMul: 1.1, spin: 0.8 },
-      { url: 'assets/vfx/shards_red/shard_2.png', ox: -0.0869, oy: -0.3232, dx: -0.2861, dy: -0.9582, speedMul: 1.0, spin: 1 },
-      { url: 'assets/vfx/shards_red/shard_3.png', ox: 0.1484, oy: -0.0967, dx: 0.8463, dy: -0.5327, speedMul: 1.1, spin: -0.7 },
-      { url: 'assets/vfx/shards_red/shard_4.png', ox: 0.0156, oy: 0.1191, dx: 0.1519, dy: 0.9884, speedMul: 0.95, spin: -0.5 },
-      { url: 'assets/vfx/shards_red/shard_5.png', ox: 0.0278, oy: -0.1338, dx: 0.2157, dy: -0.9765, speedMul: 1.05, spin: 0.6 },
-      { url: 'assets/vfx/shards_red/shard_6.png', ox: -0.1035, oy: -0.1177, dx: -0.5292, dy: -0.8485, speedMul: 1.1, spin: -0.9 },
-      { url: 'assets/vfx/shards_red/shard_7.png', ox: 0.0317, oy: 0.1509, dx: 0.1712, dy: 0.9852, speedMul: 1.05, spin: 0.7 },
-      { url: 'assets/vfx/shards_red/shard_8.png', ox: 0.0674, oy: -0.1089, dx: 0.5786, dy: -0.8156, speedMul: 1.2, spin: 1.1 },
+      { url: 'assets/vfx/shards_red/shard_0.png', ox: 0.0015, oy: 0.1758, dx: -0.099, dy: 0.9951, speedMul: 1.0, spin: -1 },
+      { url: 'assets/vfx/shards_red/shard_1.png', ox: 0.0527, oy: -0.2852, dx: 0.1549, dy: -0.9879, speedMul: 1.1, spin: 0.8 },
+      { url: 'assets/vfx/shards_red/shard_2.png', ox: -0.0840, oy: -0.3232, dx: -0.2861, dy: -0.9582, speedMul: 1.0, spin: 1 },
+      { url: 'assets/vfx/shards_red/shard_3.png', ox: 0.1558, oy: -0.0898, dx: 0.8463, dy: -0.5327, speedMul: 1.1, spin: -0.7 },
+      { url: 'assets/vfx/shards_red/shard_4.png', ox: 0.0161, oy: 0.1187, dx: 0.1519, dy: 0.9884, speedMul: 0.95, spin: -0.5 },
+      { url: 'assets/vfx/shards_red/shard_5.png', ox: 0.0273, oy: -0.1343, dx: 0.2157, dy: -0.9765, speedMul: 1.05, spin: 0.6 },
+      { url: 'assets/vfx/shards_red/shard_6.png', ox: -0.1021, oy: -0.1182, dx: -0.5292, dy: -0.8485, speedMul: 1.1, spin: -0.9 },
+      { url: 'assets/vfx/shards_red/shard_7.png', ox: 0.0317, oy: 0.1499, dx: 0.1712, dy: 0.9852, speedMul: 1.05, spin: 0.7 },
+      { url: 'assets/vfx/shards_red/shard_8.png', ox: 0.0674, oy: -0.1099, dx: 0.5786, dy: -0.8156, speedMul: 1.2, spin: 1.1 },
     ],
   },
 
@@ -194,8 +194,8 @@ export const CRYSTAL_RED_VFX_CONFIG = {
     flareAlpha: 1,
     flicker: 0.06,         // лёгкое мерцание пламени
     list: [
-      { name: 'left',  x: -0.0479, y: 0.1563, angleDeg: 18.4,  width: 0.0459, height: 0.0264 },
-      { name: 'right', x: 0.0360,  y: 0.1560, angleDeg: -16.6, width: 0.0410, height: 0.0225 },
+      { name: 'left',  x: -0.0511, y: 0.1479, angleDeg: 31.0,  width: 0.0459, height: 0.0264 },
+      { name: 'right', x: 0.0318,  y: 0.1490, angleDeg: -29.0, width: 0.0410, height: 0.0225 },
     ],
   },
 
