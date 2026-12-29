@@ -148,6 +148,24 @@ export const CRYSTAL_VFX_CONFIG = {
     // Если кадр перескочил окно удержания, поза всё равно показывается на одном отрисованном кадре.
     holdAt: 0.0833,
     holdFrames: 1,
+    // Золотая «пряжка» (шлем-маска с боковыми клинками) жёлтого кристалла: вырезана из арта ПОКАЗАННОГО
+    // варианта с изломанными краями (assets/vfx/buckle_yellow_v1/v2.webp, холст того же размера, что и кристалл,
+    // поэтому спрайт с anchor 0.5 совпадает с кристаллом). При взрыве летит в сторону камеры: быстро
+    // увеличивается и уходит вбок (и чуть вверх) за кадр мимо зрителя, поверх осколков и белой вспышки.
+    // Старт — вместе с осколками, время полёта то же, что у осколков (со стоп-кадром holdAt), смаз — те же
+    // призраки с falloff 0.5. side: 1 — вправо, -1 — влево, 0 — случайно на каждое открытие.
+    buckle: {
+      duration: 0.30,      // длительность полёта пряжки, с после взрыва (осколки живут до flashFull ≈ 0.15 с)
+      scaleEnd: 1.8,       // во сколько раз пряжка вырастает к концу полёта
+      scalePow: 1.35,      // разгон роста (>1 — сначала медленнее, потом резко крупнее)
+      dx: 1.85,            // смещение вбок к концу полёта, в высотах кристалла
+      dy: -0.3,            // смещение по вертикали к концу полёта (минус — вверх), в высотах кристалла
+      movePow: 1.0,        // разгон смещения
+      rot: 0.32,           // поворот к концу полёта, рад (в сторону полёта)
+      side: 0,
+      fadeStart: 0.15,     // с какой доли полёта пряжка начинает таять
+      fadeEnd: 0.45,       // к какой доле полёта пряжка полностью исчезает (до выхода за кадр)
+    },
     spinSpeed: 0,       // максимальный поворот осколка, рад
     glowStart: 0.65,       // начальная яркость свечения осколков в момент раскола (стыкуется с endGlow)
     glowEnd: 1.0,          // итоговая яркость разгорания осколков к пику вспышки
@@ -224,6 +242,7 @@ export const CRYSTAL_VFX_CONFIG = {
     {
       name: 'v1',
       url: 'assets/vfx/crystal_yellow_v1.webp',
+      buckle: 'assets/vfx/buckle_yellow_v1.webp',
       shards: [
         { url: 'assets/vfx/shards_yellow_v1/shard_0.webp', ox: -0.0723, oy: 0.2231 },
         { url: 'assets/vfx/shards_yellow_v1/shard_1.webp', ox: -0.0029, oy: -0.0298 },
@@ -243,6 +262,7 @@ export const CRYSTAL_VFX_CONFIG = {
     {
       name: 'v2',
       url: 'assets/vfx/crystal_yellow_v2.webp',
+      buckle: 'assets/vfx/buckle_yellow_v2.webp',
       shards: [
         { url: 'assets/vfx/shards_yellow_v2/shard_0.webp', ox: -0.0723, oy: 0.2231 },
         { url: 'assets/vfx/shards_yellow_v2/shard_1.webp', ox: -0.0029, oy: -0.0298 },
@@ -826,6 +846,25 @@ export class CrystalEffect extends Container {
     this.flash.tint = C.flash.color;
     this.addChild(this.flash);
 
+    // Пряжка — поверх белой вспышки (ближе всего к камере). Слой повторяет
+    // трансформацию crystalRig, чтобы в момент взрыва пряжка совпадала с кристаллом.
+    this.buckleLayer = new Container();
+    this.buckleLayer.visible = false;
+    this.addChild(this.buckleLayer);
+    this.buckleGhosts = [];
+    const MBB = C.shatter.motionBlur;
+    for (let g = 0; g < ((MBB && MBB.ghosts) || 0); g++) {
+      const ghost = new Sprite(Texture.EMPTY);
+      ghost.anchor.set(0.5);
+      ghost.visible = false;
+      this.buckleGhosts.push(ghost);
+      this.buckleLayer.addChild(ghost);
+    }
+    this.buckle = new Sprite(Texture.EMPTY);
+    this.buckle.anchor.set(0.5);
+    this.buckleLayer.addChild(this.buckle);
+    this.buckleSide = 1;
+
     this.rebuildPortal();
     this.layout();
   }
@@ -847,8 +886,9 @@ export class CrystalEffect extends Container {
     this._loadPromise = Promise.all(variants.map((v) => Promise.all([
       Assets.load(base + v.url),
       ...v.shards.map((sh) => Assets.load(base + sh.url)),
+      Assets.load(base + v.buckle),
     ]))).then((loaded) => {
-      this.variantTextures = loaded.map(([crystalTex, ...shardTexs]) => ({ crystal: crystalTex, shards: shardTexs }));
+      this.variantTextures = loaded.map(([crystalTex, ...rest]) => ({ crystal: crystalTex, shards: rest.slice(0, -1), buckle: rest[rest.length - 1] }));
       this.crystalTex = loaded[0][0];
       this.applyVariant(Math.floor(Math.random() * variants.length));
       this.layout();
@@ -886,6 +926,12 @@ export class CrystalEffect extends Container {
       s.spec.oy = sv.shards[i].oy;
     });
     this.eyes.forEach((eye, i) => { if (v.eyes[i]) eye.spec = v.eyes[i]; });
+    // Пряжка — из арта ПОКАЗАННОГО варианта (в отличие от осколков, которые берутся от другого),
+    // чтобы улетающая пряжка была той же, что зритель видел на кристалле.
+    if (this.buckle && tex.buckle) {
+      this.buckle.texture = tex.buckle;
+      for (const g of this.buckleGhosts) g.texture = tex.buckle;
+    }
   }
 
   /** Случайный выбор варианта 50/50 на каждое открытие. */
@@ -970,6 +1016,8 @@ export class CrystalEffect extends Container {
     if (id !== this.playId) return;
     // Кристалл до клика не виден (эффект скрыт), поэтому вариант выбираем в начале каждого открытия.
     this.rollVariant();
+    const BS = CRYSTAL_VFX_CONFIG.shatter.buckle;
+    this.buckleSide = BS && BS.side ? Math.sign(BS.side) : (Math.random() < 0.5 ? -1 : 1);
     this.reset();
     this.onComplete = typeof onComplete === 'function' ? onComplete : null;
     this.playing = true;
@@ -1016,6 +1064,7 @@ export class CrystalEffect extends Container {
     this._holdStartAge = null;
     this._holdShown = 0;
     this._holdShift = 0;
+    this._shardFlightAgeKey = null;
     this.emberClock = 0;
     this.boltClock = 0;
     this.clearEmbers();
@@ -1090,6 +1139,10 @@ export class CrystalEffect extends Container {
     this.eyesLayer.visible = false;
     for (const eye of this.eyes) { eye.halo.alpha = 0; eye.core.alpha = 0; eye.hot.alpha = 0; eye.flare.alpha = 0; }
     this.shatterLayer.visible = false;
+    if (this.buckleLayer) {
+      this.buckleLayer.visible = false;
+      for (const g of this.buckleGhosts) g.visible = false;
+    }
     for (const s of this.shards) { if (s.ghosts) for (const g of s.ghosts) { g.visible = false; } s.rotation = 0; s.flash.rotation = 0; s.flash.alpha = 0; s.flash2.rotation = 0; s.flash2.alpha = 0; s.halo.alpha = 0; }
     this.playing = false;
     this.visible = false;
@@ -1303,6 +1356,8 @@ export class CrystalEffect extends Container {
     const age = t - shockStart;
     // Полёт осколков: время с удержанием стоп-кадра (вспышка/свечение ниже идут по обычному age).
     const flightAge = this.shardFlightAge(age, SH);
+    this._shardFlightAge = flightAge;
+    this._shardFlightAgeKey = age;
     const u = clamp01(flightAge / SH.duration);
     const e = 1 - Math.pow(1 - u, SH.punch);
     const glowU = clamp01(age / Math.max(0.02, flashFull - shockStart));
@@ -1331,6 +1386,94 @@ export class CrystalEffect extends Container {
       s.halo.width = s.halo.height = haloSize;
       s.halo.alpha = haloA;
       this.updateShardMotionBlur(s, px, py, rot, scale, u, H, SH);
+    }
+  }
+
+  /**
+   * Поза пряжки в момент полёта fa (секунды полёта, уже с учётом стоп-кадра).
+   * Рост масштаба и смещение вбок разгоняются степенными кривыми.
+   */
+  bucklePose(fa, B, H, baseScale) {
+    const u = clamp01(fa / Math.max(0.001, B.duration));
+    const side = this.buckleSide || 1;
+    const grow = Math.pow(u, B.scalePow ?? 1.35);
+    const mv = Math.pow(u, B.movePow ?? 1.2);
+    const fadeStart = B.fadeStart ?? 0.7;
+    return {
+      u,
+      scale: baseScale * lerp(1, B.scaleEnd ?? 3.8, grow),
+      x: side * (B.dx ?? 0.95) * mv * H,
+      y: (B.dy ?? -0.3) * mv * H,
+      rot: side * (B.rot ?? 0.32) * mv,
+      alpha: u <= fadeStart ? 1 : 1 - clamp01((u - fadeStart) / Math.max(0.001, (B.fadeEnd ?? 1) - fadeStart)),
+    };
+  }
+
+
+  /**
+   * Пряжка летит в сторону камеры после взрыва: поверх осколков и белой вспышки.
+   * Время полёта — то же, что у осколков (shardFlightAge со стоп-кадром holdAt).
+   */
+  updateBuckle(t, shockStart, end) {
+    const SH = CRYSTAL_VFX_CONFIG.shatter;
+    const B = SH.buckle;
+    const layer = this.buckleLayer;
+    if (!layer) return;
+    const age = t - shockStart;
+    if (!B || t < shockStart || t >= end || !this.buckle.texture || this.buckle.texture === Texture.EMPTY) {
+      layer.visible = false;
+      for (const g of this.buckleGhosts) g.visible = false;
+      return;
+    }
+    const H = this.crystalH;
+    const baseScale = H / this.buckle.texture.height;
+    // shardFlightAge хранит состояние стоп-кадра, поэтому за кадр его можно вызывать только один раз:
+    // пока осколки обновляются, берём уже посчитанное ими время полёта.
+    const flightAge = this._shardFlightAgeKey === age ? this._shardFlightAge : this.shardFlightAge(age, SH);
+    if (flightAge >= B.duration) {
+      layer.visible = false;
+      for (const g of this.buckleGhosts) g.visible = false;
+      return;
+    }
+    // Повторяем трансформ crystalRig (он уже обновлён для этого кадра).
+    layer.position.copyFrom(this.crystalRig.position);
+    layer.rotation = this.crystalRig.rotation;
+    layer.scale.copyFrom(this.crystalRig.scale);
+    const p = this.bucklePose(flightAge, B, H, baseScale);
+    layer.visible = true;
+    const b = this.buckle;
+    b.position.set(p.x, p.y);
+    b.scale.set(p.scale);
+    b.rotation = p.rot;
+    b.alpha = p.alpha;
+
+    // Смаз: те же призраки, что у осколков. Прошлые позы берутся назад по времени полёта
+    // на exposure, поэтому в смаз попадают и смещение, и рост масштаба (пряжка летит на камеру).
+    const ghosts = this.buckleGhosts;
+    const MB = SH.motionBlur;
+    if (!ghosts.length) return;
+    const exposure = (MB && MB.exposure) ?? 0.09;
+    const a0 = (MB && MB.alpha) ?? 0.9;
+    const falloff = (MB && MB.falloff) ?? 0.5;
+    const steps = Math.max(ghosts.length, (MB && MB.spacingSteps) || ghosts.length);
+    const span = Math.min(exposure, flightAge);
+    const back = this.bucklePose(flightAge - span, B, H, baseScale);
+    const moved = Math.hypot(p.x - back.x, p.y - back.y) + Math.abs(p.scale - back.scale) * b.texture.height * 0.25;
+    if (!(span > 0) || moved < 1.5) {
+      for (const g of ghosts) g.visible = false;
+      return;
+    }
+    for (let i = 0; i < ghosts.length; i++) {
+      const g = ghosts[i];
+      const k = (i + 1) / steps;
+      const q = this.bucklePose(flightAge - span * k, B, H, baseScale);
+      const a = a0 * Math.pow(falloff, i) * p.alpha;
+      if (a < 0.001) { g.visible = false; continue; }
+      g.visible = true;
+      g.position.set(q.x, q.y);
+      g.scale.set(q.scale);
+      g.rotation = q.rot;
+      g.alpha = a;
     }
   }
 
@@ -1633,6 +1776,7 @@ export class CrystalEffect extends Container {
     else if (t >= flashFull && t < flashHoldEnd) fa = 1;
     else if (t >= flashHoldEnd && t < flashEnd) fa = 1 - easeOut((t - flashHoldEnd) / T.flashOut);
     this.flash.alpha = clamp01(fa);
+    this.updateBuckle(t, shockStart, end);
 
     if (t >= end) {
       const done = this.onComplete;
