@@ -136,11 +136,12 @@ export const CRYSTAL_RED_VFX_CONFIG = {
     // («призраки») назад вдоль вектора скорости. Длина смаза = скорость × exposure (с), поэтому смаз
     // сильный на разлёте и пропадает, когда осколок останавливается. Без фильтров и render-texture.
     motionBlur: {
-      ghosts: 32,          // число копий-призраков за осколком (шагов смаза)
+      ghosts: 12,          // число копий-призраков за осколком (дальше при falloff 0.5 alpha < 0.001)
       exposure: 0.09,      // длина смаза = текущая скорость × это время, с
       maxLength: 0.36,     // ограничение длины смаза, в высотах кристалла
       alpha: 0.9,          // прозрачность ближней к осколку копии, к хвосту спадает
-      tailFade: 0.6,       // насколько прозрачность спадает к концу хвоста (0 — без спада)
+      falloff: 0.5,        // каждый следующий отпечаток вдвое прозрачнее предыдущего: alpha_i = alpha × falloff^i
+      spacingSteps: 32,    // шаг между отпечатками = длина смаза / spacingSteps (плотность как при 32 копиях)
     },
     // Стоп-кадр разлёта: в момент holdAt (секунд после взрыва, поза из превью motion blur) осколки
     // и их смаз замирают на holdFrames кадров (1 кадр ≈ 1/60 с), затем полёт продолжается с той же позы.
@@ -1398,16 +1399,19 @@ export class CrystalRedEffect extends Container {
     }
     const nx = vx / speed, ny = vy / speed;
     const a0 = (MB && MB.alpha) ?? 0.9;
-    const tailFade = (MB && MB.tailFade) ?? 0.6;
+    const falloff = (MB && MB.falloff) ?? 0.5;
+    const steps = Math.max(ghosts.length, (MB && MB.spacingSteps) || ghosts.length);
     const n = ghosts.length;
     for (let i = 0; i < n; i++) {
       const g = ghosts[i];
-      const k = (i + 1) / n;
+      const k = (i + 1) / steps;
       g.visible = true;
       g.position.set(px - nx * len * k, py - ny * len * k);
       g.rotation = rot;
       g.scale.set(scale);
-      g.alpha = a0 * (1 - tailFade * k);
+      const a = a0 * Math.pow(falloff, i);
+      if (a < 0.001) { g.visible = false; continue; }
+      g.alpha = a;
     }
   }
 
