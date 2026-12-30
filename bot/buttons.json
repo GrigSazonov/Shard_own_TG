@@ -4,6 +4,14 @@
   "rows": [
     [
       {
+        "text": "Лопаем шарды",
+        "web_app": {
+          "url": "https://grigsazonov.github.io/Shard_own_TG/"
+        }
+      }
+    ],
+    [
+      {
         "text": "Группа",
         "url": "https://t.me/telegram"
       },
