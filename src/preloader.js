@@ -1,6 +1,6 @@
 // Стартовый экран загрузки: до показа стартового пикера скачивает и декодирует блокирующий набор —
 // арт кристаллов, осколки, пряжки, звуки и часть портретов low-res — с реальным прогрессом по байтам.
-// Остальные low-res, затем hi-res портреты после скрытия оверлея докачиваются в фоне
+// Остальные low-res портреты после скрытия оверлея докачиваются в фоне
 // с низкой параллельностью, без декодирования, и интерфейс не блокируют.
 
 import catalog from './set2.json';
@@ -60,12 +60,9 @@ export function listStartupAssets() {
   return [...[...vfxList(), ...sfx].map((p) => BASE + p), ...splitPortraits().first.map(lowPath)];
 }
 
-/** Фоновый набор: сначала оставшиеся low-res, затем hi-res портреты. */
+/** Фоновый набор: только оставшиеся low-res портреты. Hi-res грузятся при увеличении карты. */
 export function listBackgroundAssets() {
-  return [
-    ...splitPortraits().rest.map(lowPath),
-    ...catalog.map((h) => BASE + `assets/${h.rarity}/${h.slug}.webp`),
-  ];
+  return splitPortraits().rest.map(lowPath);
 }
 
 function ui() {
@@ -235,7 +232,7 @@ async function downloadAll(urls, onProgress, onDecoded) {
   return { failed, bytes, count: n };
 }
 
-/** Фоновая докачка оставшихся low-res и затем hi-res портретов: только скачивание в HTTP-кэш, без декодирования. */
+/** Фоновая докачка оставшихся low-res портретов: только скачивание в HTTP-кэш, без декодирования. */
 function startBackgroundDownload() {
   const urls = listBackgroundAssets();
   const stats = { count: urls.length, done: 0, failed: 0, bytes: 0, finished: false };
