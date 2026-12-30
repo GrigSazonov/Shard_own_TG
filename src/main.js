@@ -190,8 +190,12 @@ async function boot() {
       cards.forEach((c, i) => {
         c.setLabelGap(layout.labelGap ?? 6);
         c.setLabelStyle(layout.labelStyle);
-        const pos = slotPosition(i, cards.length);
-        c.position.set(pos.x, pos.y);
+        if (c.singleRest) {
+          placeSingleRest(c);
+        } else {
+          const pos = slotPosition(i, cards.length);
+          c.position.set(pos.x, pos.y);
+        }
       });
       if (zoomCard && zoomPhase === 'reveal') {
         if (singleZoomActive) placeSingleZoom();
@@ -892,6 +896,7 @@ async function boot() {
   let zoomDismissFrom = 0;
   let zoomT = 0;
   let zoomFromX = 0, zoomFromY = 0;
+  let zoomFromScale = 1;
   const DIM_HOLD = 4;
   const DIM_FADE = 0.35;
   const DIM_ALPHA = 0.25;
@@ -941,8 +946,10 @@ async function boot() {
 
     zoomFromX = sourceCard.x;
     zoomFromY = sourceCard.y;
+    zoomFromScale = sourceCard.singleRest ? SINGLE_APPEAR_SCALE : 1;
+    if (sourceCard.singleRest) sourceCard.alpha = 0;
     zoomCard.position.set(zoomFromX, zoomFromY);
-    zoomCard.scale.set(1);
+    zoomCard.scale.set(zoomFromScale);
     zoomCard.portrait.alpha = 0;
     zoomCard.border.alpha = 0;
     zoomCard.stars.alpha = 0;
@@ -961,15 +968,18 @@ async function boot() {
 
   // ── x1: одна карта из левого слота сразу в увеличенном виде ─────────────────
   // Карта появляется уже в размере zoom и проигрывает полное появление (с интро), как на сетке.
-  // На сетке её копия скрыта до закрытия просмотра; после закрытия она стоит открытой по центру,
+  // Её копия скрыта до закрытия просмотра; после закрытия она остаётся открытой в том же центре,
   // а оба слота кристаллов возвращаются с анимацией появления.
   let singleZoomActive = false;
   let singleZoomJumped = false;
-  const SINGLE_APPEAR_SCALE = 2.5;
+  const SINGLE_APPEAR_SCALE = 1.7;
+  const SINGLE_ZOOM_TWEEN = 0.1;
 
-  /** Текущий масштаб x1-карты: 2.5 до скачка, полный zoom после. */
+  /** Текущий масштаб x1-карты: 1.7, затем быстрый рост (0.1 с, ease-out) до полного zoom. */
   function singleZoomScale() {
-    return singleZoomJumped ? ZOOM_SCALE : SINGLE_APPEAR_SCALE;
+    if (!singleZoomJumped) return SINGLE_APPEAR_SCALE;
+    const p = Math.min(1, Math.max(0, (zoomCard.t - singleSettleStart(zoomCard)) / SINGLE_ZOOM_TWEEN));
+    return SINGLE_APPEAR_SCALE + (ZOOM_SCALE - SINGLE_APPEAR_SCALE) * easeOutCubic(p);
   }
 
   /** x1-карта: всегда в центре обычного zoom-просмотра, поэтому скачок размера не сдвигает карту. */
@@ -977,6 +987,29 @@ async function boot() {
     if (!zoomCard) return;
     zoomCard.position.set(W / 2, zoomTargetY());
     zoomCard.scale.set(singleZoomScale());
+  }
+
+  /** x1-карта после закрытия просмотра остаётся в центре zoom в размере 1.7. */
+  function placeSingleRest(card) {
+    card.position.set(W / 2, layout.portrait ? (layout.zoomCardTop ?? 160) + (CARD_H / 2) * ZOOM_SCALE : H / 2);
+    if (!card.flip) card.scale.set(SINGLE_APPEAR_SCALE);
+    else {
+      card.scale.x = (card.scale.x / card.baseScale) * SINGLE_APPEAR_SCALE;
+      card.scale.y = SINGLE_APPEAR_SCALE;
+    }
+    card.baseScale = SINGLE_APPEAR_SCALE;
+    card.setLabelScale(layout.zoomLabelScale ? layout.zoomLabelScale / ZOOM_SCALE : 1);
+  }
+
+  function restoreSingleRest(source) {
+    if (!source || source.destroyed) return;
+    placeSingleRest(source);
+    source.alpha = 1;
+    source.spent = false;
+    source.dimWait = 0;
+    source.dimFade = 0;
+    source.eventMode = 'static';
+    source.cursor = 'pointer';
   }
 
   /** Начало финальной фазы появления (settle) — сразу перед завершением и сканированием. */
@@ -992,8 +1025,8 @@ async function boot() {
     const card = new Card(pickHero(pools[shardId], rarity), shared, onFlash, faceOfSet(setId));
     card.setLabelGap(layout.labelGap ?? 6);
     card.setLabelStyle(layout.labelStyle);
-    const pos = slotPosition(0, 1);
-    card.position.set(pos.x, pos.y);
+    card.singleRest = true;
+    placeSingleRest(card);
     card.eventMode = 'static';
     card.cursor = 'pointer';
     card.hitArea = { contains(x, y) { return x >= -CARD_W / 2 && x <= CARD_W / 2 && y >= -CARD_H / 2 && y <= CARD_H / 2; } };
@@ -1050,8 +1083,8 @@ async function boot() {
     zoomCard.setLabelStyle(layout.labelStyle);
     if (layout.zoomLabelScale) zoomCard.setLabelScale(layout.zoomLabelScale / ZOOM_SCALE);
     sourceCard.spent = false;
-    // x1: появление в центре zoom-просмотра, в 2,5 раза больше маленькой карты; до полного zoom —
-    // скачком на месте в начале финальной фазы (settle), перед сканированием.
+    // x1: появление в центре zoom-просмотра, в 1,7 раза больше маленькой карты; до полного zoom —
+    // быстрый рост на месте (0,1 с) в начале финальной фазы (settle), перед сканированием.
     singleZoomJumped = false;
     zoomLayer.addChild(zoomCard);
     placeSingleZoom();
@@ -1066,6 +1099,7 @@ async function boot() {
     if (!singleZoomActive) return;
     singleZoomActive = false;
     if (source && !source.destroyed && cards.includes(source)) {
+      placeSingleRest(source);
       source.visible = true;
       source.start({ fast: false });
       source.t = source.total;
@@ -1090,7 +1124,8 @@ async function boot() {
       zoomCard = null;
       zoomPhase = null;
       zoomSource = null;
-      finishSingleZoom(src);
+      if (singleZoomActive) finishSingleZoom(src);
+      else if (src && src.singleRest) restoreSingleRest(src);
       return;
     }
     const r = zoomCard.hero.rarity;
@@ -1116,7 +1151,7 @@ async function boot() {
       const e = easeOutCubic(p);
       zoomCard.x = zoomFromX + (W / 2 - zoomFromX) * e;
       zoomCard.y = zoomFromY + (zoomTargetY() - zoomFromY) * e;
-      zoomCard.scale.set(1 + (ZOOM_SCALE - 1) * e);
+      zoomCard.scale.set(zoomFromScale + (ZOOM_SCALE - zoomFromScale) * e);
       if (p >= 1) {
         zoomCard.position.set(W / 2, zoomTargetY());
         zoomCard.scale.set(ZOOM_SCALE);
@@ -1141,13 +1176,13 @@ async function boot() {
     if (zoomPhase === 'reveal') {
       zoomCard.update(dt);
       if (singleZoomActive) {
-        // Скачок до максимального размера в начале финальной фазы, перед сканированием.
+        // Быстрый рост до максимального размера в начале финальной фазы, перед сканированием.
         if (!singleZoomJumped && zoomCard.t >= singleSettleStart(zoomCard)) singleZoomJumped = true;
         placeSingleZoom();
       } else {
         zoomCard.scale.set(ZOOM_SCALE);
       }
-      if (zoomCard.done) zoomCard.startHiresScan();
+      if (zoomCard.done && (!singleZoomActive || zoomCard.t >= singleSettleStart(zoomCard) + SINGLE_ZOOM_TWEEN)) zoomCard.startHiresScan();
       return;
     }
 
@@ -1162,6 +1197,7 @@ async function boot() {
         zoomPhase = null;
         if (zoomSource) {
           if (singleZoomActive) finishSingleZoom(zoomSource);
+          else if (zoomSource.singleRest) restoreSingleRest(zoomSource);
           else zoomSource.dimWait = DIM_HOLD;
           zoomSource = null;
         }
@@ -1196,6 +1232,10 @@ async function boot() {
 
   if (import.meta.env.DEV) {
     window.__cardPos = () => cards.map((c) => [c.x, c.y]);
+    window.__cardDetails = () => {
+      const rect = (o) => { const b = o.getBounds(); return [b.x, b.y, b.width, b.height].map((v) => +v.toFixed(1)); };
+      return { cards: cards.map((c) => ({ x: c.x, y: c.y, sx: +c.scale.x.toFixed(3), sy: +c.scale.y.toFixed(3), alpha: +c.alpha.toFixed(2), visible: c.visible, single: !!c.singleRest, face: c.face, label: +c.label.scale.y.toFixed(3), body: rect(c.border), labelRect: rect(c.label) })), cardLayer: cardLayer.children.length, zoomLayer: zoomLayer.children.length };
+    };
     window.__summon = (rarities) => summon(rarities.length, rarities);
     window.__speed = 1;
     window.__zoom = () => zoomCard ? { phase: zoomPhase, single: singleZoomActive, jumped: singleZoomJumped, scale: +zoomCard.scale.x.toFixed(3), x: zoomCard.x, y: zoomCard.y, t: +zoomCard.t.toFixed(3), settle: +singleSettleStart(zoomCard).toFixed(3), total: +zoomCard.total.toFixed(3), done: zoomCard.done, scan: !!zoomCard.scan, rarity: zoomCard.hero.rarity, labelScale: +zoomCard.label.scale.y.toFixed(3) } : null;

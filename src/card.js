@@ -56,6 +56,7 @@ export class Card extends Container {
     this.onFlash = onFlash;
     this.onAppear = null;  // вызывается один раз, когда карта начинает появляться на сетке
     this.appeared = false;
+    this.baseScale = 1;
     this.t = 0;
     this.started = false;
     this.flashed = false;
@@ -270,7 +271,7 @@ export class Card extends Container {
     if (face === this.face && !this.flip) return;
     if (!this.visible) {
       this.flip = null;
-      this.scale.x = 1;
+      this.scale.x = this.baseScale;
       this.face = face;
       this.showFace();
       this.applyLabel();
@@ -286,7 +287,7 @@ export class Card extends Container {
     if (f.t < 0) return;
     const half = FLIP_TIME / 2;
     if (f.t < half) {
-      this.scale.x = 1 - f.t / half;
+      this.scale.x = this.baseScale * (1 - f.t / half);
       return;
     }
     if (this.face !== f.face) {
@@ -295,10 +296,10 @@ export class Card extends Container {
       this.applyLabel();
     }
     if (f.t >= FLIP_TIME) {
-      this.scale.x = 1;
+      this.scale.x = this.baseScale;
       this.flip = null;
     } else {
-      this.scale.x = (f.t - half) / half;
+      this.scale.x = this.baseScale * ((f.t - half) / half);
     }
   }
 
