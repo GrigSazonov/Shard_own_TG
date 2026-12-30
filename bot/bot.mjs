@@ -43,6 +43,15 @@ function loadButtons() {
   return JSON.parse(fs.readFileSync(BUTTONS_FILE, 'utf8'));
 }
 
+async function handleCallback(q) {
+  let cfg;
+  try { cfg = loadButtons(); } catch (e) { console.error('buttons.json:', e.message); return; }
+  const reply = (cfg.callbacks || {})[q.data];
+  try { await call('answerCallbackQuery', { callback_query_id: q.id }); } catch (e) {}
+  if (!reply || !q.message) return;
+  await call('sendMessage', { chat_id: q.message.chat.id, text: reply });
+}
+
 async function handle(msg) {
   const text = msg?.text || '';
   if (!/^\/start(@\w+)?(\s|$)/.test(text)) return;
@@ -83,10 +92,10 @@ async function main() {
   let offset = 0;
   for (;;) {
     try {
-      const updates = await call('getUpdates', { offset, timeout: 30, allowed_updates: ['message'] });
+      const updates = await call('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query'] });
       for (const u of updates) {
         offset = u.update_id + 1;
-        try { await handle(u.message); } catch (e) { console.error('Ошибка обработки:', e.message); }
+        try { if (u.callback_query) await handleCallback(u.callback_query); else await handle(u.message); } catch (e) { console.error('Ошибка обработки:', e.message); }
       }
     } catch (e) {
       console.error('Ошибка getUpdates:', e.message);

@@ -27,6 +27,15 @@
         "text": "Связь",
         "url": "https://t.me/telegram"
       }
+    ],
+    [
+      {
+        "text": "Обо мне",
+        "callback_data": "about"
+      }
     ]
-  ]
+  ],
+  "callbacks": {
+    "about": "Тут скоро будет рассказ об авторе."
+  }
 }
