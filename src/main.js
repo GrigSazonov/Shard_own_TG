@@ -14,6 +14,7 @@ import { preloadCardAppearAudio, playCardAppearAudio, playCardRevealClickAudio }
 import { initTelegram, hapticImpact, createCloudSync, COLLECTION_RESET_VERSION, supportsFullscreen, isFullscreen, setFullscreen, onFullscreenChange } from './telegram.js';
 import { createSettingsDrawer } from './settingsDrawer.js';
 import { createCrystalSlots } from './crystalSlots.js';
+import { runStartupLoader } from './preloader.js';
 import { CARD_W, CARD_H, DEFAULT_BG, mixColor, makeSparkTexture, makeRayTexture, makeGlowTexture, makeSpikeTexture, makeDissolveMap } from './art.js';
 
 // Orientation mode: 'portrait' (strict vertical, current), 'landscape' (reserved), 'auto' (follow window aspect).
@@ -737,6 +738,14 @@ async function boot() {
     if (slotReveal) showSlotAsCard(true, false);
   }
 
+  // Стартовая загрузка: ждём, пока основная база скачается и прогреется, только потом создаём пикер.
+  preloadCrystalAudio();
+  preloadCardAppearAudio();
+  await runStartupLoader({
+    effects: [crystalVfx, crystalRedVfx, crystalVoidVfx],
+    audio: [preloadCrystalAudio, preloadCardAppearAudio],
+  });
+
   crystalSlots = createCrystalSlots({
     onTap: (shard) => startCrystalTenPull(shard, crystalVfxByShard[shard]),
     onTapSingle: (shard) => startCrystalTenPull(shard, crystalVfxByShard[shard], 1),
@@ -756,8 +765,6 @@ async function boot() {
     if (!busy) summon(10);
     else if (canSkip()) skip();
   });
-  preloadCrystalAudio();
-  preloadCardAppearAudio();
   // Любой первый жест пользователя разблокирует общий AudioContext (в т.ч. открытие по пробелу).
   window.addEventListener('pointerdown', unlockCrystalAudio, { capture: true });
   window.addEventListener('keydown', unlockCrystalAudio, { capture: true });

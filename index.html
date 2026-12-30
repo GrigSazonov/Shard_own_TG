@@ -38,8 +38,55 @@
     <title>Raid Shard own Legends</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link rel="stylesheet" href="/src/style.css" />
+    <style>
+      /* Стартовый экран загрузки: виден сразу, до загрузки JS-бандла. */
+      #boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #03070b;
+        color: #cfe6f2;
+        font-family: 'Segoe UI', Roboto, -apple-system, BlinkMacSystemFont, sans-serif;
+        transition: opacity 0.4s ease;
+        touch-action: none;
+      }
+      #boot-loader.boot-done { opacity: 0; pointer-events: none; }
+      #boot-loader .boot-box { width: min(72vw, 300px); text-align: center; }
+      #boot-loader .boot-title {
+        font-size: 15px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #8fd3f4;
+        margin-bottom: 16px;
+        text-shadow: 0 0 12px rgba(95, 199, 238, 0.45);
+      }
+      #boot-loader .boot-bar {
+        height: 8px;
+        border-radius: 4px;
+        background: #0c1c26;
+        border: 1px solid rgba(95, 199, 238, 0.45);
+        overflow: hidden;
+      }
+      #boot-loader .boot-fill {
+        width: 0%;
+        height: 100%;
+        background: linear-gradient(90deg, #2b8fc0, #7fd6ff);
+        box-shadow: 0 0 10px rgba(127, 214, 255, 0.6);
+      }
+      #boot-loader .boot-pct { margin-top: 10px; font-size: 13px; color: #9fb8c6; font-variant-numeric: tabular-nums; }
+    </style>
   </head>
   <body>
+    <div id="boot-loader" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="boot-box">
+        <div class="boot-title">Загрузка</div>
+        <div class="boot-bar"><div class="boot-fill" id="boot-fill"></div></div>
+        <div class="boot-pct" id="boot-pct">0%</div>
+      </div>
+    </div>
     <div id="ui">
       <div id="stats"></div>
       <div id="shards">
