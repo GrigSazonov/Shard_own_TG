@@ -13,6 +13,7 @@ import { preloadCrystalAudio, unlockCrystalAudio, playCrystalAudio, skipCrystalA
 import { preloadCardAppearAudio, playCardAppearAudio, playCardRevealClickAudio } from './cardAudio.js';
 import { initTelegram, hapticImpact, createCloudSync, COLLECTION_RESET_VERSION, supportsFullscreen, isFullscreen, setFullscreen, onFullscreenChange } from './telegram.js';
 import { createSettingsDrawer } from './settingsDrawer.js';
+import { createSideDrawers } from './sideDrawers.js';
 import { createCrystalSlots } from './crystalSlots.js';
 import { runStartupLoader } from './preloader.js';
 import { CARD_W, CARD_H, DEFAULT_BG, mixColor, makeSparkTexture, makeRayTexture, makeGlowTexture, makeSpikeTexture, makeDissolveMap } from './art.js';
@@ -315,7 +316,8 @@ async function boot() {
   });
 
   // Верхняя шторка-ролет с настройками (технические заглушки).
-  const settingsDrawer = createSettingsDrawer({ isBlocked: () => collection.isOpen });
+  let sideDrawers = null;
+  const settingsDrawer = createSettingsDrawer({ isBlocked: () => collection.isOpen || Boolean(sideDrawers?.isLeftOpen) });
 
   const faceOfSet = (id) => (id === '1' ? 'joke' : 'portrait');
   const FLIP_STAGGER = 0.045;
@@ -763,7 +765,8 @@ async function boot() {
     renderStats();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || collection.isOpen || settingsDrawer.isOpen) return;
+    if (e.code !== 'Space' || collection.isOpen || settingsDrawer.isOpen || sideDrawers?.isLeftOpen) return;
+    if (e.target instanceof Element && e.target.closest('#side-tabs')) return;
     if (!consumeClickCooldown()) return;
     if (zoomIsOpen()) { zoomClose(); return; }
     if (!busy) summon(10);
@@ -777,6 +780,13 @@ async function boot() {
   Promise.allSettled([crystalVfx.load(), crystalRedVfx.load(), crystalVoidVfx.load()]);
   applyShard(shardId, false);
 
+  sideDrawers = createSideDrawers({
+    collection,
+    settingsDrawer,
+    openCollection: () => collection.open(COLLECTION_SET),
+    isBlocked: () => busy || zoomIsOpen(),
+  });
+
   // ── Swipe: left opens the collection, right closes it ─────────────────────
   const SWIPE_MIN_DX = 65;
   const SWIPE_AXIS_RATIO = 1.4;
@@ -785,13 +795,14 @@ async function boot() {
   let swipeSuppressUntil = 0;
 
   const isInteractiveTarget = (t) =>
-    t instanceof Element && Boolean(t.closest('button, input, label, select, a, textarea, #settings-drawer, #settings-scrim'));
+    t instanceof Element && Boolean(t.closest('button, input, label, select, a, textarea, #settings-drawer, #settings-scrim, #left-drawer'));
 
   window.addEventListener('pointerdown', (e) => {
     swipe = null;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (!e.isPrimary) return;
     if (isInteractiveTarget(e.target)) return;
+    if (sideDrawers?.isLeftOpen) return;
     swipe = {
       id: e.pointerId,
       x: e.clientX,
@@ -1257,6 +1268,7 @@ async function boot() {
     lightning.update(dt);
     zoomUpdate(dt);
     updateDim(dt);
+    sideDrawers?.sync();
 
     for (const c of cards) c.update(dt);
     updateWaveSweep(dt);
