@@ -44,6 +44,55 @@ function saveShard(shard) {
   try { localStorage.setItem(STORE_KEY, shard); } catch {}
 }
 
+// Жетон на цепочке: только у рабочих слотов x1 и x10, не у стартового пикера.
+function addChainTag(b, side) {
+  const bob = b.querySelector('.cs-bob');
+  if (!bob || bob.querySelector('.cs-tag')) return;
+  const id = 'cs-tag-' + side;
+  const label = side === 'left' ? '×1' : '×10';
+  const tag = document.createElement('span');
+  tag.className = 'cs-tag';
+  tag.setAttribute('aria-hidden', 'true');
+  tag.innerHTML =
+    '<span class="cs-tag-reveal"><span class="cs-tag-swing"><span class="cs-tag-wobble"><span class="cs-tag-idle">' +
+    '<svg class="cs-tag-svg" viewBox="0 0 100 82" focusable="false">' +
+    '<defs>' +
+      '<linearGradient id="' + id + '-metal" x1="0" y1="0" x2="0.25" y2="1">' +
+        '<stop offset="0" stop-color="#fff0b4"/>' +
+        '<stop offset="0.2" stop-color="#d9aa51"/>' +
+        '<stop offset="0.48" stop-color="#8c5a22"/>' +
+        '<stop offset="0.55" stop-color="#f3cf7d"/>' +
+        '<stop offset="0.78" stop-color="#b17a32"/>' +
+        '<stop offset="1" stop-color="#603c19"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="' + id + '-text" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#fffbe2"/>' +
+        '<stop offset="0.45" stop-color="#ffe9a8"/>' +
+        '<stop offset="0.55" stop-color="#f4ca72"/>' +
+        '<stop offset="1" stop-color="#d9a347"/>' +
+      '</linearGradient>' +
+    '</defs>' +
+    '<g fill="none" stroke-linejoin="round">' +
+      '<circle cx="50" cy="4.5" r="3.7" fill="#2a1b0e" stroke="#26180b" stroke-width="4.4"/>' +
+      '<circle cx="50" cy="4.5" r="3.7" stroke="url(#' + id + '-metal)" stroke-width="2.6"/>' +
+      '<ellipse cx="50" cy="12" rx="3.2" ry="5.2" stroke="#211408" stroke-width="4"/>' +
+      '<ellipse cx="50" cy="12" rx="3.2" ry="5.2" stroke="#e5bd6b" stroke-width="2"/>' +
+      '<rect x="48.2" y="16" width="3.6" height="8" rx="1.8" fill="#9d6a2e" stroke="#2b1b0c" stroke-width="1"/>' +
+      '<ellipse cx="50" cy="27" rx="3.4" ry="5.4" stroke="#211408" stroke-width="4"/>' +
+      '<ellipse cx="50" cy="27" rx="3.4" ry="5.4" stroke="#f0cd83" stroke-width="2"/>' +
+    '</g>' +
+    '<path d="M22 34 L43 34 L50 28 L57 34 L78 34 L85 41 L96 44 L92 53 L96 64 L85 68 L78 77 L57 77 L50 81 L43 77 L22 77 L15 68 L4 64 L8 53 L4 44 L15 41 Z" fill="url(#' + id + '-metal)" stroke="#24170c" stroke-width="2.2" stroke-linejoin="round"/>' +
+    '<path d="M24 38.5 L76 38.5 L88 46 L88 63 L76 72.5 L24 72.5 L12 63 L12 46 Z" fill="#211a15" stroke="#4b3017" stroke-width="1.8" stroke-linejoin="round"/>' +
+    '<path class="cs-tag-enamel" d="M25.5 40.5 L74.5 40.5 L85.5 47.2 L85.5 61.8 L74.5 70.5 L25.5 70.5 L14.5 61.8 L14.5 47.2 Z" stroke-width="1.3" stroke-linejoin="round"/>' +
+    '<path d="M24 35.5 L43 35.5 M57 35.5 L76 35.5" fill="none" stroke="#fff1bd" stroke-width="1.2" stroke-linecap="round"/>' +
+    '<path class="cs-tag-gem" d="M19 50 L23 55.5 L19 61 L15 55.5 Z M81 50 L85 55.5 L81 61 L77 55.5 Z" stroke="#e8c77f" stroke-width="1"/>' +
+    '<text x="50" y="66.5" text-anchor="middle" class="cs-tag-emboss">' + label + '</text>' +
+    '<text x="50" y="65" text-anchor="middle" class="cs-tag-label" fill="url(#' + id + '-text)">' + label + '</text>' +
+    '</svg>' +
+    '</span></span></span></span>';
+  bob.appendChild(tag);
+}
+
 export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
   const rootEl = document.getElementById('crystal-slots');
   const buttons = [...rootEl.querySelectorAll('button.crystal-slot')];
@@ -294,6 +343,31 @@ export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
 
   bindSlot(btn, 'right');
   if (leftBtn) bindSlot(leftBtn, 'left');
+  addChainTag(btn, 'right');
+  if (leftBtn) addChainTag(leftBtn, 'left');
+
+  // Восстанавливаем фазу маятника относительно покачивания кристалла.
+  // Задержки CSS сохраняют запаздывание жетона; правый слот движется в противофазе.
+  function syncChainTags(b) {
+    const bob = b && b.querySelector('.cs-bob');
+    if (!bob || !bob.getAnimations) return;
+    const anims = bob.getAnimations({ subtree: true });
+    const base = anims.find((a) => a.animationName === 'cs-bob');
+    if (!base || base.currentTime == null) return;
+    for (const a of anims) {
+      if (a.animationName === 'cs-tag-swing' || a.animationName === 'cs-tag-idle') {
+        a.currentTime = base.currentTime;
+      }
+    }
+  }
+  for (const b of slots) {
+    syncChainTags(b);
+    b.addEventListener('animationstart', (e) => {
+      if (e.animationName === 'cs-bob' || e.animationName === 'cs-tag-swing' || e.animationName === 'cs-tag-idle') {
+        syncChainTags(b);
+      }
+    });
+  }
 
   startPicker();
   render();
@@ -327,6 +401,7 @@ export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
       for (const btn of buttons) {
         btn.disabled = v;
         btn.classList.toggle('is-locked', v);
+        syncChainTags(btn);
       }
       if (picker) for (const it of picker.items) it.el.classList.toggle('is-locked', v);
     },
@@ -357,6 +432,7 @@ export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
       leftBtn.classList.remove('slot-reveal-in', 'slot-reveal-fast');
       void leftBtn.offsetWidth;
       leftBtn.classList.add(fast ? 'slot-reveal-fast' : 'slot-reveal-in');
+      syncChainTags(leftBtn);
       setTimeout(() => leftBtn.classList.remove('slot-reveal-in', 'slot-reveal-fast'), 900);
     },
     isAwaitingReveal: () => awaitingReveal,
@@ -368,6 +444,7 @@ export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
       btn.classList.remove('slot-reveal-in', 'slot-reveal-fast');
       void btn.offsetWidth;
       btn.classList.add(fast ? 'slot-reveal-fast' : 'slot-reveal-in');
+      syncChainTags(btn);
       setTimeout(() => btn.classList.remove('slot-reveal-in', 'slot-reveal-fast'), 900);
     },
     layout(card, frame, centerX, pick, leftCenterX) {
@@ -385,6 +462,25 @@ export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
         leftBtn.style.width = w.toFixed(2) + 'px';
         leftBtn.style.height = h.toFixed(2) + 'px';
         leftBtn.style.transform = 'translate(' + (lx - w / 2).toFixed(2) + 'px, ' + (cy - h / 2).toFixed(2) + 'px)';
+      }
+      // Жетон висит у нижнего края кристалла, но всегда выше нижней панели,
+      // с запасом на покачивание и поворот.
+      const ui = document.getElementById('ui');
+      let limit = window.innerHeight;
+      if (ui) {
+        const ur = ui.getBoundingClientRect();
+        if (ur.height > 0 && getComputedStyle(ui).visibility !== 'hidden') limit = Math.min(limit, ur.top);
+      }
+      const slotTop = cy - h / 2;
+      const bottom = Math.min(h * 1.02, limit - slotTop - h * 0.025 - 4);
+      for (const b of slots) {
+        const tag = b.querySelector('.cs-tag');
+        if (!tag) continue;
+        const tw = Math.min(w * 0.76, Math.max(40, h * 0.435));
+        const th = tw * 0.82;
+        tag.style.width = tw.toFixed(2) + 'px';
+        tag.style.height = th.toFixed(2) + 'px';
+        tag.style.top = (bottom - th).toFixed(2) + 'px';
       }
       if (pick) {
         // Кристаллы пикера того же размера, что и кристалл слота.

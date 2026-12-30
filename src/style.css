@@ -1048,3 +1048,145 @@ button.crystal-slot.slot-reveal-fast .cs-img {
   45% { opacity: 1; transform: scale(1.1); filter: drop-shadow(0 0 16px var(--cs-glow, rgba(255, 220, 120, 0.55))) brightness(1.5); }
   100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 6px var(--cs-glow, rgba(255, 220, 120, 0.55))) brightness(1); }
 }
+
+/* ── Жетоны ×1 / ×10 на цепочке под рабочими кристаллами ── */
+button.crystal-slot { --cs-tag-accent: #ffce54; --cs-tag-base: #39301d; }
+button.crystal-slot[data-shard="mythical"] { --cs-tag-accent: #ff5d55; --cs-tag-base: #431c1b; }
+button.crystal-slot[data-shard="void"] { --cs-tag-accent: #c080ff; --cs-tag-base: #321e48; }
+
+.cs-tag {
+  position: absolute;
+  left: 50%;
+  bottom: auto;
+  height: 35.7%;
+  width: 43.5%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.cs-tag-reveal,
+.cs-tag-swing,
+.cs-tag-wobble,
+.cs-tag-idle {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transform-origin: 50% 5%;
+}
+
+.cs-tag-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: auto;
+}
+.cs-tag-svg * { pointer-events: none; }
+
+.cs-tag-enamel {
+  fill: var(--cs-tag-base);
+  stroke: var(--cs-tag-accent);
+  transition: fill 0.25s ease, stroke 0.25s ease;
+}
+.cs-tag-gem {
+  fill: var(--cs-tag-accent);
+  transition: fill 0.25s ease;
+}
+.cs-tag-label,
+.cs-tag-emboss {
+  font-family: Georgia, 'Times New Roman', 'Noto Serif', serif;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  stroke-linejoin: round;
+}
+.cs-tag-label {
+  stroke: #2c1a0c;
+  stroke-width: 2px;
+  paint-order: stroke fill;
+}
+.cs-tag-emboss {
+  fill: #9b6730;
+  stroke: #090604;
+  stroke-width: 2px;
+  paint-order: stroke fill;
+}
+
+/* Маятник: тот же период, что у cs-bob, но с запаздыванием 0,32 с. */
+.cs-tag-swing {
+  animation: cs-tag-swing 3.2s ease-in-out 0.32s infinite backwards;
+}
+button.crystal-slot[data-side="right"] .cs-tag-swing {
+  animation-delay: -1.28s;
+}
+@keyframes cs-tag-swing {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+
+.cs-tag-idle {
+  animation: cs-tag-idle 6.4s ease-in-out infinite;
+}
+button.crystal-slot[data-side="right"] .cs-tag-idle {
+  animation-delay: -3.2s;
+}
+@keyframes cs-tag-idle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(2.5deg); }
+  50% { transform: rotate(0deg); }
+  75% { transform: rotate(-2.5deg); }
+}
+
+button.crystal-slot.cs-swap-out .cs-tag-wobble {
+  animation: cs-tag-swap-out 0.16s ease-in forwards;
+}
+button.crystal-slot.cs-swap-in .cs-tag-wobble {
+  animation: cs-tag-swap-in 0.36s ease-out;
+}
+@keyframes cs-tag-swap-out {
+  from { transform: rotate(0deg) scale(1); }
+  to { transform: rotate(16deg) scale(0.94); }
+}
+@keyframes cs-tag-swap-in {
+  0% { transform: rotate(16deg) scale(0.94); }
+  30% { transform: rotate(-14deg) scale(1.04); }
+  58% { transform: rotate(9deg) scale(1); }
+  80% { transform: rotate(-4deg) scale(1); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+button.crystal-slot.slot-reveal-in .cs-tag-reveal {
+  animation: cs-tag-reveal 0.7s ease-out backwards;
+}
+button.crystal-slot.slot-reveal-fast .cs-tag-reveal {
+  animation: cs-tag-reveal 0.4s ease-out backwards;
+}
+@keyframes cs-tag-reveal {
+  0% { opacity: 0; transform: scale(0.7); }
+  35% { opacity: 1; transform: scale(1); }
+  55% { opacity: 1; transform: rotate(-10deg); }
+  78% { opacity: 1; transform: rotate(5deg); }
+  100% { opacity: 1; transform: rotate(0deg); }
+}
+
+#crystal-slots.picker-on .cs-tag,
+.crystal-slot.is-picker .cs-tag,
+.crystal-pick .cs-tag {
+  display: none;
+}
+
+button.crystal-slot:disabled .cs-tag-swing,
+button.crystal-slot:disabled .cs-tag-idle {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-tag .cs-tag-reveal,
+  .cs-tag .cs-tag-swing,
+  .cs-tag .cs-tag-wobble,
+  .cs-tag .cs-tag-idle {
+    animation: none !important;
+  }
+}
