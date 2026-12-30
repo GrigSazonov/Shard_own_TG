@@ -1,7 +1,7 @@
 // Стартовый экран загрузки: до показа стартового пикера скачивает и декодирует блокирующий набор —
-// арт кристаллов, осколки, пряжки, звуки и все портреты low-res — с реальным прогрессом по байтам.
-// Hi-res портреты (~70 МБ) после скрытия оверлея докачиваются в фоне с низкой параллельностью,
-// без декодирования, и интерфейс не блокируют.
+// арт кристаллов, осколки, пряжки, звуки и часть портретов low-res — с реальным прогрессом по байтам.
+// Остальные low-res, затем hi-res портреты после скрытия оверлея докачиваются в фоне
+// с низкой параллельностью, без декодирования, и интерфейс не блокируют.
 
 import catalog from './set2.json';
 import { getCrystalAudioContext } from './crystalAudio.js';
@@ -30,16 +30,42 @@ function vfxList() {
   return vfx;
 }
 
-/** Блокирующий набор: VFX + звуки + все low-res портреты. */
-export function listStartupAssets() {
-  const sfx = ['assets/sfx/crystal_open.wav', 'assets/sfx/card_appear.wav', 'assets/sfx/card_reveal_click.wav'];
-  const low = catalog.map((h) => `assets/${h.rarity}/low/${h.slug}.webp`);
-  return [...vfxList(), ...sfx, ...low].map((p) => BASE + p);
+const lowPath = (h) => BASE + `assets/${h.rarity}/low/${h.slug}.webp`;
+
+// Каждый четвёртый low-res портрет из каждой группы (редкость + светлые/тёмные карты), чтобы
+// первое открытие любого кристалла частично находило готовые портреты. Остальные грузятся по требованию.
+const STARTUP_PORTRAIT_DIVISOR = 4;
+
+function splitPortraits() {
+  const groups = new Map();
+  for (const h of catalog) {
+    const key = h.rarity + (h.affinity === 'void' && h.rarity !== 'Myth' ? ':dark' : ':light');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(h);
+  }
+  const first = new Set();
+  for (const list of groups.values()) {
+    const count = Math.ceil(list.length / STARTUP_PORTRAIT_DIVISOR);
+    for (let i = 0; i < count; i++) first.add(list[Math.floor(i * list.length / count)]);
+  }
+  return {
+    first: catalog.filter((h) => first.has(h)),
+    rest: catalog.filter((h) => !first.has(h)),
+  };
 }
 
-/** Фоновый набор: hi-res портреты. */
+/** Блокирующий набор: VFX + звуки + четверть low-res портретов. */
+export function listStartupAssets() {
+  const sfx = ['assets/sfx/crystal_open.wav', 'assets/sfx/card_appear.wav', 'assets/sfx/card_reveal_click.wav'];
+  return [...[...vfxList(), ...sfx].map((p) => BASE + p), ...splitPortraits().first.map(lowPath)];
+}
+
+/** Фоновый набор: сначала оставшиеся low-res, затем hi-res портреты. */
 export function listBackgroundAssets() {
-  return catalog.map((h) => BASE + `assets/${h.rarity}/${h.slug}.webp`);
+  return [
+    ...splitPortraits().rest.map(lowPath),
+    ...catalog.map((h) => BASE + `assets/${h.rarity}/${h.slug}.webp`),
+  ];
 }
 
 function ui() {
@@ -209,7 +235,7 @@ async function downloadAll(urls, onProgress, onDecoded) {
   return { failed, bytes, count: n };
 }
 
-/** Фоновая докачка hi-res портретов: только скачивание в HTTP-кэш, без декодирования. */
+/** Фоновая докачка оставшихся low-res и затем hi-res портретов: только скачивание в HTTP-кэш, без декодирования. */
 function startBackgroundDownload() {
   const urls = listBackgroundAssets();
   const stats = { count: urls.length, done: 0, failed: 0, bytes: 0, finished: false };
@@ -227,9 +253,7 @@ function startBackgroundDownload() {
       stats.done++;
     }
   };
-  const run = () => Promise.all(Array.from({ length: BG_CONCURRENCY }, worker)).then(() => { stats.finished = true; });
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(() => { run(); }, { timeout: 2000 });
-  else setTimeout(run, 300);
+  Promise.all(Array.from({ length: BG_CONCURRENCY }, worker)).then(() => { stats.finished = true; });
 }
 
 /**
