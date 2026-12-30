@@ -132,19 +132,8 @@ export const CRYSTAL_VFX_CONFIG = {
     spreadX: 1.4,           // множитель разлёта в стороны по X
     duration: 0.11,        // за сколько набирается разлёт, с
     punch: 1,              // 1 — линейный разлёт без ease
-    // Направленный motion blur осколков в полёте: за осколком рисуются его полупрозрачные копии
-    // («призраки») назад вдоль вектора скорости. Длина смаза = скорость × exposure (с), поэтому смаз
-    // сильный на разлёте и пропадает, когда осколок останавливается. Без фильтров и render-texture.
-    motionBlur: {
-      ghosts: 12,          // число копий-призраков за осколком (дальше при falloff 0.5 alpha < 0.001)
-      exposure: 0.09,      // длина смаза = текущая скорость × это время, с
-      maxLength: 0.36,     // ограничение длины смаза, в высотах кристалла
-      alpha: 0.9,          // прозрачность ближней к осколку копии, к хвосту спадает
-      falloff: 0.5,        // каждый следующий отпечаток вдвое прозрачнее предыдущего: alpha_i = alpha × falloff^i
-      spacingSteps: 32,    // шаг между отпечатками = длина смаза / spacingSteps (плотность как при 32 копиях)
-    },
-    // Стоп-кадр разлёта: в момент holdAt (секунд после взрыва, поза из превью motion blur) осколки
-    // и их смаз замирают на holdFrames кадров (1 кадр ≈ 1/60 с), затем полёт продолжается с той же позы.
+    // Стоп-кадр разлёта: в момент holdAt (секунд после взрыва) осколки
+    // замирают на holdFrames кадров (1 кадр ≈ 1/60 с), затем полёт продолжается с той же позы.
     // Если кадр перескочил окно удержания, поза всё равно показывается на одном отрисованном кадре.
     holdAt: 0.0833,
     holdFrames: 1,
@@ -152,8 +141,8 @@ export const CRYSTAL_VFX_CONFIG = {
     // варианта с изломанными краями (assets/vfx/buckle_yellow_v1/v2.webp, холст того же размера, что и кристалл,
     // поэтому спрайт с anchor 0.5 совпадает с кристаллом). При взрыве летит в сторону камеры: быстро
     // увеличивается и уходит вбок (и чуть вверх) за кадр мимо зрителя, поверх осколков и белой вспышки.
-    // Старт — вместе с осколками, время полёта то же, что у осколков (со стоп-кадром holdAt), смаз — те же
-    // призраки с falloff 0.5. side: 1 — вправо, -1 — влево, 0 — случайно на каждое открытие.
+    // Старт — вместе с осколками, время полёта то же, что у осколков (со стоп-кадром holdAt).
+    // side: 1 — вправо, -1 — влево, 0 — случайно на каждое открытие.
     buckle: {
       duration: 0.30,      // длительность полёта пряжки, с после взрыва (осколки живут до flashFull ≈ 0.15 с)
       scaleEnd: 1.8,       // во сколько раз пряжка вырастает к концу полёта
@@ -735,16 +724,8 @@ export class CrystalEffect extends Container {
       s.flash = flash;
       s.flash2 = flash2;
       s.spec = spec;
-      const MB = C.shatter.motionBlur;
-      s.ghosts = [];
-      for (let g = 0; g < ((MB && MB.ghosts) || 0); g++) {
-        const ghost = new Sprite(Texture.EMPTY);
-        ghost.anchor.set(0.5);
-        ghost.visible = false;
-        s.ghosts.push(ghost);
-      }
       this.shards.push(s);
-      this.shatterLayer.addChild(halo, ...s.ghosts, s, flash, flash2);
+      this.shatterLayer.addChild(halo, s, flash, flash2);
     }
 
     // Лучи ПОВЕРХ кристалла (кромка + внутренние грани), additive — вспышка выходит из грани и заливает золото.
@@ -851,15 +832,6 @@ export class CrystalEffect extends Container {
     this.buckleLayer = new Container();
     this.buckleLayer.visible = false;
     this.addChild(this.buckleLayer);
-    this.buckleGhosts = [];
-    const MBB = C.shatter.motionBlur;
-    for (let g = 0; g < ((MBB && MBB.ghosts) || 0); g++) {
-      const ghost = new Sprite(Texture.EMPTY);
-      ghost.anchor.set(0.5);
-      ghost.visible = false;
-      this.buckleGhosts.push(ghost);
-      this.buckleLayer.addChild(ghost);
-    }
     this.buckle = new Sprite(Texture.EMPTY);
     this.buckle.anchor.set(0.5);
     this.buckleLayer.addChild(this.buckle);
@@ -918,7 +890,6 @@ export class CrystalEffect extends Container {
     this.shards.forEach((s, i) => {
       const t = stex.shards[i];
       s.texture = t;
-      if (s.ghosts) for (const g of s.ghosts) g.texture = t;
       s.flash.texture = t;
       s.flash2.texture = t;
       // ox/oy — положение куска в цельном кристалле; направления разлёта dx/dy общие.
@@ -930,7 +901,6 @@ export class CrystalEffect extends Container {
     // чтобы улетающая пряжка была той же, что зритель видел на кристалле.
     if (this.buckle && tex.buckle) {
       this.buckle.texture = tex.buckle;
-      for (const g of this.buckleGhosts) g.texture = tex.buckle;
     }
   }
 
@@ -1141,9 +1111,8 @@ export class CrystalEffect extends Container {
     this.shatterLayer.visible = false;
     if (this.buckleLayer) {
       this.buckleLayer.visible = false;
-      for (const g of this.buckleGhosts) g.visible = false;
     }
-    for (const s of this.shards) { if (s.ghosts) for (const g of s.ghosts) { g.visible = false; } s.rotation = 0; s.flash.rotation = 0; s.flash.alpha = 0; s.flash2.rotation = 0; s.flash2.alpha = 0; s.halo.alpha = 0; }
+    for (const s of this.shards) { s.rotation = 0; s.flash.rotation = 0; s.flash.alpha = 0; s.flash2.rotation = 0; s.flash2.alpha = 0; s.halo.alpha = 0; }
     this.playing = false;
     this.visible = false;
   }
@@ -1347,7 +1316,6 @@ export class CrystalEffect extends Container {
     const layer = this.shatterLayer;
     if (t < shockStart || t >= flashFull || !this.crystalTex) {
       layer.visible = false;
-      for (const s of this.shards) if (s.ghosts) for (const g of s.ghosts) g.visible = false;
       return;
     }
     layer.visible = true;
@@ -1385,7 +1353,6 @@ export class CrystalEffect extends Container {
       const haloSize = H * (0.28 + 0.26 * glowU);
       s.halo.width = s.halo.height = haloSize;
       s.halo.alpha = haloA;
-      this.updateShardMotionBlur(s, px, py, rot, scale, u, H, SH);
     }
   }
 
@@ -1422,7 +1389,6 @@ export class CrystalEffect extends Container {
     const age = t - shockStart;
     if (!B || t < shockStart || t >= end || !this.buckle.texture || this.buckle.texture === Texture.EMPTY) {
       layer.visible = false;
-      for (const g of this.buckleGhosts) g.visible = false;
       return;
     }
     const H = this.crystalH;
@@ -1432,7 +1398,6 @@ export class CrystalEffect extends Container {
     const flightAge = this._shardFlightAgeKey === age ? this._shardFlightAge : this.shardFlightAge(age, SH);
     if (flightAge >= B.duration) {
       layer.visible = false;
-      for (const g of this.buckleGhosts) g.visible = false;
       return;
     }
     // Повторяем трансформ crystalRig (он уже обновлён для этого кадра).
@@ -1447,34 +1412,6 @@ export class CrystalEffect extends Container {
     b.rotation = p.rot;
     b.alpha = p.alpha;
 
-    // Смаз: те же призраки, что у осколков. Прошлые позы берутся назад по времени полёта
-    // на exposure, поэтому в смаз попадают и смещение, и рост масштаба (пряжка летит на камеру).
-    const ghosts = this.buckleGhosts;
-    const MB = SH.motionBlur;
-    if (!ghosts.length) return;
-    const exposure = (MB && MB.exposure) ?? 0.09;
-    const a0 = (MB && MB.alpha) ?? 0.9;
-    const falloff = (MB && MB.falloff) ?? 0.5;
-    const steps = Math.max(ghosts.length, (MB && MB.spacingSteps) || ghosts.length);
-    const span = Math.min(exposure, flightAge);
-    const back = this.bucklePose(flightAge - span, B, H, baseScale);
-    const moved = Math.hypot(p.x - back.x, p.y - back.y) + Math.abs(p.scale - back.scale) * b.texture.height * 0.25;
-    if (!(span > 0) || moved < 1.5) {
-      for (const g of ghosts) g.visible = false;
-      return;
-    }
-    for (let i = 0; i < ghosts.length; i++) {
-      const g = ghosts[i];
-      const k = (i + 1) / steps;
-      const q = this.bucklePose(flightAge - span * k, B, H, baseScale);
-      const a = a0 * Math.pow(falloff, i) * p.alpha;
-      if (a < 0.001) { g.visible = false; continue; }
-      g.visible = true;
-      g.position.set(q.x, q.y);
-      g.scale.set(q.scale);
-      g.rotation = q.rot;
-      g.alpha = a;
-    }
   }
 
   /**
@@ -1513,48 +1450,6 @@ export class CrystalEffect extends Container {
       this._holdShift = Math.max(holdDur, lastHeld + 1e-6) + (this._holdStartAge - holdAt);
     }
     return Math.max(holdAt, age - this._holdShift);
-  }
-
-  /**
-   * Направленный motion blur одного осколка: копии ставятся назад вдоль вектора скорости
-   * на длину «скорость × exposure», их прозрачность спадает к хвосту. Когда осколок стоит
-   * (разлёт закончился) или смаз короче ~1.5 px, копии скрываются.
-   */
-  updateShardMotionBlur(s, px, py, rot, scale, u, H, SH) {
-    const ghosts = s.ghosts;
-    if (!ghosts || !ghosts.length) return;
-    const MB = SH.motionBlur;
-    const sp = s.spec;
-    // de/dt: производная кривой разлёта e = 1 - (1 - u)^punch по времени.
-    const punch = SH.punch ?? 1;
-    const de = u < 1 ? (punch * Math.pow(1 - u, punch - 1)) / Math.max(0.001, SH.duration) : 0;
-    const vBase = SH.travel * sp.speedMul * H * de;
-    const vx = sp.dx * (SH.spreadX ?? 1) * vBase;
-    const vy = sp.dy * vBase;
-    const speed = Math.hypot(vx, vy);
-    let len = speed * ((MB && MB.exposure) ?? 0.09);
-    const maxLen = ((MB && MB.maxLength) ?? 0.36) * H;
-    if (len > maxLen) len = maxLen;
-    if (!(speed > 0) || len < 1.5) {
-      for (const g of ghosts) g.visible = false;
-      return;
-    }
-    const nx = vx / speed, ny = vy / speed;
-    const a0 = (MB && MB.alpha) ?? 0.9;
-    const falloff = (MB && MB.falloff) ?? 0.5;
-    const steps = Math.max(ghosts.length, (MB && MB.spacingSteps) || ghosts.length);
-    const n = ghosts.length;
-    for (let i = 0; i < n; i++) {
-      const g = ghosts[i];
-      const k = (i + 1) / steps;
-      g.visible = true;
-      g.position.set(px - nx * len * k, py - ny * len * k);
-      g.rotation = rot;
-      g.scale.set(scale);
-      const a = a0 * Math.pow(falloff, i);
-      if (a < 0.001) { g.visible = false; continue; }
-      g.alpha = a;
-    }
   }
 
   /** Глаза шлема: тлеют с buildupEnd - window, разгоняются и вспыхивают к самому взрыву, гаснут при расколе. */
