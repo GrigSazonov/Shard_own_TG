@@ -53,11 +53,15 @@ async function handle(msg) {
     console.error('Ошибка в bot\\buttons.json:', e.message);
     return;
   }
-  await call('sendMessage', {
+  const sent = await call('sendMessage', {
     chat_id: msg.chat.id,
     text: cfg.welcomeText,
     reply_markup: { inline_keyboard: cfg.rows },
   });
+  if (cfg.pinWelcome && sent?.message_id) {
+    try { await call('pinChatMessage', { chat_id: msg.chat.id, message_id: sent.message_id, disable_notification: true }); }
+    catch (e) { console.error('pinChatMessage:', e.message); }
+  }
   console.log(`/start от ${msg.from?.username || msg.chat.id} — кнопки отправлены`);
 }
 
