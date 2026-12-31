@@ -1223,8 +1223,8 @@ button.side-tab {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #122029;
-  border: 1px solid #3d5d6c;
+  background: transparent;
+  border: 0;
   color: #e6c56a;
   font-family: inherit;
   font-size: 14px;
@@ -1243,23 +1243,48 @@ button.side-tab:active:not(:disabled) {
 
 button.side-tab-right {
   right: 0;
-  border-right: 0;
-  border-radius: 12px 0 0 12px;
-  box-shadow: inset 4px 0 0 #c9a24a, -6px 0 18px rgba(0, 0, 0, 0.55);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 button.side-tab-left {
   left: 0;
-  border-left: 0;
-  border-radius: 0 12px 12px 0;
-  box-shadow: inset -4px 0 0 #c9a24a, 6px 0 18px rgba(0, 0, 0, 0.55);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .side-tab span {
+  display: none;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* Keep the full 28px touch areas; draw only a narrow, subtle visible tab. */
+button.side-tab::before {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 24px;
+  width: 10px;
+  box-sizing: border-box;
+  background: rgba(5, 10, 14, 0.22);
+  border: 1px solid rgba(201, 162, 74, 0.30);
+  box-shadow: 0 0 6px rgba(201, 162, 74, 0.08);
+  pointer-events: none;
+}
+
+button.side-tab-right::before {
+  right: 0;
+  border-right: 0;
+border-radius: 8px 0 0 8px;
+}
+
+button.side-tab-left::before {
+  left: 0;
+  border-left: 0;
+border-radius: 0 8px 8px 0;
 }
 
 #left-drawer {
