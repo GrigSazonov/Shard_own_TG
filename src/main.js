@@ -679,9 +679,10 @@ async function boot() {
 
   function showSlotAsCard(fast, clickSound) {
     if (!slotReveal) return;
+    const doubleSpeed = !slotReveal.single;
     slotReveal = null;
-    crystalSlots.revealLeftAsCard(fast);
-    crystalSlots.revealAsCard(fast);
+    crystalSlots.revealLeftAsCard(fast, doubleSpeed);
+    crystalSlots.revealAsCard(fast, doubleSpeed);
     if (clickSound) playCardRevealClickAudio();
     else playCardAppearAudio();
   }
@@ -690,7 +691,7 @@ async function boot() {
   function showLeftSlotAsCard(fast, clickSound) {
     if (!slotReveal || slotReveal.leftShown) return;
     slotReveal.leftShown = true;
-    crystalSlots.revealLeftAsCard(fast);
+    crystalSlots.revealLeftAsCard(fast, !slotReveal.single);
     if (clickSound) playCardRevealClickAudio();
     else playCardAppearAudio();
   }
@@ -706,16 +707,22 @@ async function boot() {
     if (sr.mode === 'wave') {
       // Волна свечений после скипа кристалла: слот встаёт в волну на своём месте (индекс 11).
       sr.t += dt;
-      if (sr.t >= LEFT_SLOT_CARD_INDEX * GLOW_WAVE_STEP) showLeftSlotAsCard(true, true);
-      if (sr.t >= SLOT_CARD_INDEX * GLOW_WAVE_STEP) showSlotAsCard(true, true);
+      const tenthWave = 9 * GLOW_WAVE_STEP;
+      if (sr.t >= tenthWave + (LEFT_SLOT_CARD_INDEX - 9) * GLOW_WAVE_STEP / 2) showLeftSlotAsCard(true, true);
+      if (sr.t >= tenthWave + (SLOT_CARD_INDEX - 9) * GLOW_WAVE_STEP / 2) showSlotAsCard(true, true);
       return;
     }
     if (sr.mode === 'skip') {
       // Клик-скип: диагональная волна, диагональ слота = колонка 2 + ряд 3.
       sr.t += dt;
       const diagOf = (i) => (i % GRID.cols) + Math.floor(i / GRID.cols);
-      if (sr.t >= SKIP_WAVE_START + diagOf(LEFT_SLOT_CARD_INDEX) * WAVE_STEP) showLeftSlotAsCard(true, true);
-      if (sr.t >= SKIP_WAVE_START + diagOf(SLOT_CARD_INDEX) * WAVE_STEP) showSlotAsCard(true, true);
+      const tenthSkip = SKIP_WAVE_START + diagOf(9) * WAVE_STEP;
+      const slotSkip = (i) => {
+        const original = SKIP_WAVE_START + diagOf(i) * WAVE_STEP;
+        return original > tenthSkip ? tenthSkip + (original - tenthSkip) / 2 : original;
+      };
+      if (sr.t >= slotSkip(LEFT_SLOT_CARD_INDEX)) showLeftSlotAsCard(true, true);
+      if (sr.t >= slotSkip(SLOT_CARD_INDEX)) showSlotAsCard(true, true);
       return;
     }
     // Последовательное раскрытие: 11-е место пустое, поэтому слот (12-е) стартует через два
@@ -728,8 +735,8 @@ async function boot() {
       sr.gap = tenth.handoff;
     }
     sr.t += dt;
-    if (sr.t >= sr.gap) showLeftSlotAsCard(false, false);
-    if (sr.t >= 2 * sr.gap) showSlotAsCard(false, false);
+    if (sr.t >= sr.gap / 2) showLeftSlotAsCard(false, false);
+    if (sr.t >= sr.gap) showSlotAsCard(false, false);
   }
 
   // Обычные кнопки открытия во время VFX отменяют ожидающую десятку,

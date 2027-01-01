@@ -1182,6 +1182,26 @@ button.crystal-slot:disabled .cs-tag-idle {
   animation-play-state: paused;
 }
 
+/* Double-speed slot and chain-tag appearance after a ten-card pull only. */
+button.crystal-slot.slot-reveal-double.slot-reveal-in:not(:hover),
+button.crystal-slot.slot-reveal-double.slot-reveal-fast:not(:hover),
+button.crystal-slot.slot-reveal-double.slot-reveal-in:disabled,
+button.crystal-slot.slot-reveal-double.slot-reveal-fast:disabled {
+  transition: opacity 0.125s ease, filter 0.25s ease;
+}
+button.crystal-slot.slot-reveal-double.slot-reveal-in .cs-img {
+  animation-duration: 0.35s;
+}
+button.crystal-slot.slot-reveal-double.slot-reveal-fast .cs-img {
+  animation-duration: 0.2s;
+}
+button.crystal-slot.slot-reveal-double.slot-reveal-in .cs-tag-reveal {
+  animation-duration: 0.35s;
+}
+button.crystal-slot.slot-reveal-double.slot-reveal-fast .cs-tag-reveal {
+  animation-duration: 0.2s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cs-tag .cs-tag-reveal,
   .cs-tag .cs-tag-swing,

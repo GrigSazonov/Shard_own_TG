@@ -419,30 +419,32 @@ export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
       awaitingReveal = true;
       awaitingLeft = true;
       for (const b of slots) {
-        b.classList.remove('slot-reveal-in', 'slot-reveal-fast');
+        b.classList.remove('slot-reveal-in', 'slot-reveal-fast', 'slot-reveal-double');
         b.classList.add('slot-await');
       }
     },
     isAwaitingLeft: () => awaitingLeft,
     /** Показать левый слот с анимацией появления карты (fast — как при быстром вскрытии/волне). */
-    revealLeftAsCard(fast = false) {
+    revealLeftAsCard(fast = false, doubleSpeed = false) {
       if (!leftBtn || !awaitingLeft) return;
       awaitingLeft = false;
       leftBtn.classList.remove('slot-await');
       leftBtn.classList.remove('slot-reveal-in', 'slot-reveal-fast');
       void leftBtn.offsetWidth;
+      leftBtn.classList.toggle('slot-reveal-double', doubleSpeed);
       leftBtn.classList.add(fast ? 'slot-reveal-fast' : 'slot-reveal-in');
       syncChainTags(leftBtn);
       setTimeout(() => leftBtn.classList.remove('slot-reveal-in', 'slot-reveal-fast'), 900);
     },
     isAwaitingReveal: () => awaitingReveal,
     /** Показать слот с анимацией появления карты (fast — как при быстром вскрытии/волне). */
-    revealAsCard(fast = false) {
+    revealAsCard(fast = false, doubleSpeed = false) {
       if (!awaitingReveal) return;
       awaitingReveal = false;
       btn.classList.remove('slot-await');
       btn.classList.remove('slot-reveal-in', 'slot-reveal-fast');
       void btn.offsetWidth;
+      btn.classList.toggle('slot-reveal-double', doubleSpeed);
       btn.classList.add(fast ? 'slot-reveal-fast' : 'slot-reveal-in');
       syncChainTags(btn);
       setTimeout(() => btn.classList.remove('slot-reveal-in', 'slot-reveal-fast'), 900);
