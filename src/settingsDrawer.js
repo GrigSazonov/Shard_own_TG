@@ -1,3 +1,5 @@
+import { createVelocity, capturePointer, drawerEase, DRAWER_MS, DRAWER_EASING } from './drawerMotion.js';
+
 // Верхняя шторка-ролет с настройками.
 // Закрытое состояние: узкая полоска вверху экрана с «ручкой».
 // Тянешь полоску вниз — выезжает панель настроек высотой ~50% экрана.
@@ -107,8 +109,19 @@ export function createSettingsDrawer({ isBlocked = () => false } = {}) {
   let travel = 1;
   let drag = null;
   let blockTimer = 0;
+  let frame = 0;
+  let pending = null;
+  let animation = null;
+  let scrimAnimation = null;
+  let animFrom = 0;
+  let animTo = 0;
+  let animStart = 0;
+  let settled = false;
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const velocity = createVelocity('y');
+  const reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const transform = (offset) => 'translate3d(-50%, ' + offset + 'px, 0)';
 
   function measure() {
     const h = drawer.offsetHeight;
@@ -118,26 +131,97 @@ export function createSettingsDrawer({ isBlocked = () => false } = {}) {
 
   function render(offset) {
     y = clamp(offset, -travel, 0);
-    drawer.style.setProperty('--sd-y', y + 'px');
+    drawer.style.transform = transform(y);
     const p = 1 + y / travel;
     scrim.style.opacity = String(SCRIM_MAX * p);
-    scrim.classList.toggle('is-active', p > 0.01);
+    const active = p > 0.01;
+    if (scrim.classList.contains('is-active') !== active) scrim.classList.toggle('is-active', active);
+  }
+
+  function current() {
+    if (!animation) return pending !== null ? pending : y;
+    const elapsed = typeof animation.currentTime === 'number' ? animation.currentTime : performance.now() - animStart;
+    return animFrom + (animTo - animFrom) * drawerEase(clamp(elapsed / DRAWER_MS, 0, 1));
+  }
+
+  function setMoving(v) {
+    if (drawer.classList.contains('is-moving') === v) return;
+    drawer.classList.toggle('is-moving', v);
+    drawer.style.willChange = v ? 'transform' : '';
+    scrim.style.willChange = v ? 'opacity' : '';
   }
 
   function setDraggingClass(v) {
     dragging = v;
-    drawer.classList.toggle('is-dragging', v);
-    scrim.classList.toggle('is-dragging', v);
+    if (drawer.classList.contains('is-dragging') !== v) {
+      drawer.classList.toggle('is-dragging', v);
+      scrim.classList.toggle('is-dragging', v);
+    }
   }
 
-  function settle(toOpen) {
+  function stopMotion() {
+    const p = current();
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    pending = null;
+    render(p);
+    const a = animation;
+    const b = scrimAnimation;
+    animation = null;
+    scrimAnimation = null;
+    a?.cancel();
+    b?.cancel();
+  }
+
+  function settle(toOpen, immediate = false) {
+    const from = current();
     open = toOpen;
     measure();
+    stopMotion();
     setDraggingClass(false);
-    render(open ? 0 : -travel);
+    const to = open ? 0 : -travel;
     drawer.classList.toggle('is-open', open);
     bar.setAttribute('aria-expanded', String(open));
     panel.setAttribute('aria-hidden', String(!open));
+
+    const finish = () => {
+      const a = animation;
+      const b = scrimAnimation;
+      animation = null;
+      scrimAnimation = null;
+      render(open ? 0 : -travel);
+      a?.cancel();
+      b?.cancel();
+      setMoving(false);
+      settled = true;
+    };
+
+    if (immediate || !settled || (reduced && reduced.matches) || Math.abs(to - clamp(from, -travel, 0)) < 0.5 || !drawer.animate) {
+      finish();
+      return;
+    }
+
+    animFrom = clamp(from, -travel, 0);
+    animTo = to;
+    animStart = performance.now();
+    setMoving(true);
+    const options = { duration: DRAWER_MS, easing: DRAWER_EASING, fill: 'forwards' };
+    animation = drawer.animate(
+      [{ transform: transform(animFrom) }, { transform: transform(animTo) }],
+      options,
+    );
+    scrimAnimation = scrim.animate(
+      [
+        { opacity: SCRIM_MAX * (1 + animFrom / travel) },
+        { opacity: SCRIM_MAX * (1 + animTo / travel) },
+      ],
+      options,
+    );
+    if (open || animFrom > -travel) scrim.classList.add('is-active');
+    const currentAnimation = animation;
+    animation.onfinish = () => {
+      if (animation === currentAnimation) finish();
+    };
   }
 
   function refreshBlock() {
@@ -146,8 +230,8 @@ export function createSettingsDrawer({ isBlocked = () => false } = {}) {
       drag = null;
       settle(false);
     }
-    drawer.classList.toggle('is-blocked', blocked);
-    if (blocked) scrim.classList.remove('is-active');
+    if (drawer.classList.contains('is-blocked') !== blocked) drawer.classList.toggle('is-blocked', blocked);
+    if (blocked && scrim.classList.contains('is-active')) scrim.classList.remove('is-active');
   }
 
   // Коллекция открывается свайпом/кнопкой — следим за её состоянием нечасто.
@@ -158,51 +242,60 @@ export function createSettingsDrawer({ isBlocked = () => false } = {}) {
     if (!e.isPrimary) return;
     if (isBlocked()) return;
     measure();
+    velocity.reset(e);
     drag = {
       id: e.pointerId,
       startY: e.clientY,
-      startOffset: open ? 0 : -travel,
+      startOffset: current(),
       wasOpen: open,
       moved: false,
-      lastY: e.clientY,
-      lastT: performance.now(),
-      vy: 0,
     };
-    try { bar.setPointerCapture(e.pointerId); } catch {}
+    capturePointer(bar, e.pointerId);
     e.preventDefault();
   });
 
   bar.addEventListener('pointermove', (e) => {
     if (!drag || drag.id !== e.pointerId) return;
+    velocity.add(e);
     const dy = e.clientY - drag.startY;
     if (!drag.moved && Math.abs(dy) > TAP_SLOP) {
       drag.moved = true;
+      stopMotion();
       setDraggingClass(true);
+      setMoving(true);
+      scrim.classList.add('is-active');
     }
-    const now = performance.now();
-    const dt = now - drag.lastT;
-    if (dt > 0) {
-      const inst = (e.clientY - drag.lastY) / dt;
-      drag.vy = drag.vy * 0.3 + inst * 0.7;
-      drag.lastY = e.clientY;
-      drag.lastT = now;
+    if (drag.moved) {
+      pending = clamp(drag.startOffset + dy, -travel, 0);
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          if (pending !== null) {
+            const p = pending;
+            pending = null;
+            render(p);
+          }
+        });
+      }
     }
-    if (drag.moved) render(drag.startOffset + dy);
-  });
+  }, { passive: true });
 
   function endDrag(e, cancelled) {
     if (!drag || (e && drag.id !== e.pointerId)) return;
     const d = drag;
     drag = null;
-    try { if (e) bar.releasePointerCapture(d.id); } catch {}
+    try { if (bar.hasPointerCapture(d.id)) bar.releasePointerCapture(d.id); } catch {}
 
     if (!d.moved) {
       if (!cancelled) settle(!d.wasOpen);
       return;
     }
-    // Если палец замер перед отпусканием — скорость считаем нулевой.
-    const vy = performance.now() - d.lastT > 80 ? 0 : d.vy;
-    const progress = 1 + y / travel;
+    if (e && !cancelled) {
+      velocity.add(e);
+      pending = clamp(d.startOffset + e.clientY - d.startY, -travel, 0);
+    }
+    const vy = cancelled ? 0 : velocity.get();
+    const progress = 1 + current() / travel;
     let toOpen;
     if (vy > FLICK_VELOCITY) toOpen = true;
     else if (vy < -FLICK_VELOCITY) toOpen = false;
@@ -212,8 +305,11 @@ export function createSettingsDrawer({ isBlocked = () => false } = {}) {
     settle(toOpen);
   }
 
-  bar.addEventListener('pointerup', (e) => endDrag(e, false));
-  bar.addEventListener('pointercancel', (e) => endDrag(e, true));
+  bar.addEventListener('pointerup', (e) => endDrag(e, false), { passive: true });
+  bar.addEventListener('pointercancel', (e) => endDrag(e, true), { passive: true });
+  bar.addEventListener('lostpointercapture', (e) => {
+    if (drag && drag.id === e.pointerId) endDrag(e, true);
+  }, { passive: true });
   // Клавиатурная активация кнопки (Enter/Space) — click без pointer-последовательности не нужен,
   // но браузер шлёт click после pointerup; тап уже обработан выше, поэтому click игнорируем.
 
@@ -229,19 +325,34 @@ export function createSettingsDrawer({ isBlocked = () => false } = {}) {
     }
   }, true);
 
-  window.addEventListener('resize', () => { measure(); render(open ? 0 : -travel); });
-  window.addEventListener('tg-viewport', () => { measure(); render(open ? 0 : -travel); });
+  const resize = () => {
+    if (drag && drag.moved) {
+      measure();
+      return;
+    }
+    settle(open, true);
+  };
+  window.addEventListener('resize', resize, { passive: true });
+  window.addEventListener('tg-viewport', resize, { passive: true });
 
   measure();
-  settle(false);
+  settle(false, true);
   refreshBlock();
 
   return {
     get isOpen() { return open; },
     get isDragging() { return dragging || drag !== null; },
     open() { if (!isBlocked()) settle(true); },
-    close() { settle(false); },
+    close() {
+      if (settled && !open && !dragging && !animation) return;
+      settle(false);
+    },
     contains(t) { return t instanceof Node && (drawer.contains(t) || scrim.contains(t)); },
-    destroy() { clearInterval(blockTimer); },
+    destroy() {
+      clearInterval(blockTimer);
+      if (frame) cancelAnimationFrame(frame);
+      animation?.cancel();
+      scrimAnimation?.cancel();
+    },
   };
 }

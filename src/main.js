@@ -15,6 +15,7 @@ import { preloadCardAppearAudio, playCardAppearAudio, playCardRevealClickAudio }
 import { initTelegram, hapticImpact, createCloudSync, COLLECTION_RESET_VERSION, supportsFullscreen, isFullscreen, setFullscreen, onFullscreenChange } from './telegram.js';
 import { createSettingsDrawer } from './settingsDrawer.js';
 import { createSideDrawers } from './sideDrawers.js';
+import { createVelocity, capturePointer, FLICK_SPEED, CAPTURE_PASSIVE } from './drawerMotion.js';
 import { createCrystalSlots } from './crystalSlots.js';
 import { runStartupLoader } from './preloader.js';
 import { CARD_W, CARD_H, DEFAULT_BG, mixColor, makeSparkTexture, makeRayTexture, makeGlowTexture, makeSpikeTexture, makeDissolveMap } from './art.js';
@@ -805,6 +806,7 @@ async function boot() {
     collection,
     settingsDrawer,
     openCollection: () => collection.open(COLLECTION_SET),
+    beginCollectionDrag: () => collection.beginDrag(COLLECTION_SET),
     isBlocked: () => busy || zoomIsOpen(),
   });
 
@@ -814,14 +816,15 @@ async function boot() {
   const SWIPE_MAX_MS = 700;
   let swipe = null;
   let swipeSuppressUntil = 0;
+  const swipeVelocity = createVelocity('x');
 
   const isInteractiveTarget = (t) =>
     t instanceof Element && Boolean(t.closest('button, input, label, select, a, textarea, #settings-drawer, #settings-scrim, #left-drawer'));
 
   window.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) return;
     swipe = null;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (!e.isPrimary) return;
     if (isInteractiveTarget(e.target)) return;
     if (sideDrawers?.isLeftOpen) return;
     swipe = {
@@ -835,11 +838,13 @@ async function boot() {
       pulling: false,
       closing: false,
     };
-  }, true);
+    swipeVelocity.reset(e);
+  }, CAPTURE_PASSIVE);
 
   window.addEventListener('pointermove', (e) => {
     const s = swipe;
     if (!s || s.id !== e.pointerId) return;
+    swipeVelocity.add(e);
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
     if (!s.axis) {
@@ -852,44 +857,52 @@ async function boot() {
       if (!s.closing) {
         if (!collection.beginCloseDrag()) return;
         s.closing = true;
+        capturePointer(document.getElementById('collection'), e.pointerId);
       }
       collection.dragClose(dx);
       return;
     }
-    if (s.zoomWasOpen || busy || dx >= 0) return;
-    if (!s.pulling) {
-      if (collection.isOpen) return;
-      if (zoomIsOpen()) zoomClose(true);
-      if (!collection.beginDrag(COLLECTION_SET)) return;
-      s.pulling = true;
+    if (s.pulling) {
+      collection.dragOpen(dx);
+      return;
     }
+    if (s.zoomWasOpen || busy || dx >= 0) return;
+    if (collection.isOpen) return;
+    if (zoomIsOpen()) zoomClose(true);
+    if (!collection.beginDrag(COLLECTION_SET)) return;
+    s.pulling = true;
+    capturePointer(document.getElementById('collection'), e.pointerId);
     collection.dragOpen(dx);
-  }, true);
+  }, CAPTURE_PASSIVE);
 
   window.addEventListener('pointerup', (e) => {
     const s = swipe;
+    if (s && s.id !== e.pointerId) return;
     swipe = null;
-    if (!s || s.id !== e.pointerId) return;
+    if (!s) return;
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
     const dt = performance.now() - s.t;
+    swipeVelocity.add(e);
+    const velocity = swipeVelocity.get();
 
     if (s.pulling) {
       collection.dragOpen(dx);
-      collection.endDrag();
+      collection.endDrag(velocity);
       swipeSuppressUntil = performance.now() + 400;
       return;
     }
 
     if (s.closing) {
       collection.dragClose(dx);
-      collection.endCloseDrag();
+      collection.endCloseDrag(velocity);
       swipeSuppressUntil = performance.now() + 400;
       return;
     }
 
+    const flick = Math.abs(velocity) >= FLICK_SPEED && Math.abs(dx) >= 18;
     if (dt > SWIPE_MAX_MS) return;
-    if (Math.abs(dx) < SWIPE_MIN_DX || Math.abs(dx) <= Math.abs(dy) * SWIPE_AXIS_RATIO) return;
+    if ((!flick && Math.abs(dx) < SWIPE_MIN_DX) || Math.abs(dx) <= Math.abs(dy) * SWIPE_AXIS_RATIO) return;
 
     if (s.collectionWasOpen) {
       if (dx > 0 && collection.isOpen) {
@@ -904,13 +917,18 @@ async function boot() {
       collection.open(COLLECTION_SET);
       swipeSuppressUntil = performance.now() + 400;
     }
-  }, true);
+  }, CAPTURE_PASSIVE);
 
-  window.addEventListener('pointercancel', () => {
-    if (swipe?.pulling) collection.endDrag();
-    if (swipe?.closing) collection.endCloseDrag();
+  window.addEventListener('touchmove', (e) => {
+    if (swipe && (swipe.pulling || swipe.closing) && e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  window.addEventListener('pointercancel', (e) => {
+    if (!swipe || swipe.id !== e.pointerId) return;
+    if (swipe.pulling) collection.endDrag(0, true);
+    if (swipe.closing) collection.endCloseDrag(0, true);
     swipe = null;
-  }, true);
+  }, CAPTURE_PASSIVE);
 
   // Swallow the click / pointerdown that follows a completed swipe.
   const suppressAfterSwipe = (e) => {
@@ -1281,6 +1299,43 @@ async function boot() {
       });
   }
 
+  // Keep application updates running, but give drawer animations the compositor and GPU.
+  // The last rendered frame remains visible underneath the drawer.
+  const drawerElements = ['collection', 'left-drawer', 'settings-drawer'].map((id) => document.getElementById(id));
+  const originalApplicationRender = app.render;
+  const renderApplication = originalApplicationRender.bind(app);
+  let lastDrawerRender = 0;
+  let drawerWasActive = false;
+  app.render = () => {
+    const [col, leftDrawer, settings] = drawerElements;
+    const active = !col.hidden || !leftDrawer.hidden ||
+      settings.classList.contains('is-open') || settings.classList.contains('is-moving');
+    const now = performance.now();
+    if (active && !busy) {
+      drawerWasActive = true;
+      if (!lastDrawerRender) {
+        lastDrawerRender = now;
+        renderApplication();
+        return;
+      }
+      // Background remains subtly alive while an open drawer is idle.
+      const moving = col.classList.contains('is-moving') || leftDrawer.classList.contains('is-moving') ||
+        settings.classList.contains('is-moving');
+      if (moving || now - lastDrawerRender < 100) return;
+    } else if (drawerWasActive) {
+      drawerWasActive = false;
+      lastDrawerRender = 0;
+      renderApplication();
+      return;
+    }
+    if (active && !busy) lastDrawerRender = now;
+    else lastDrawerRender = 0;
+    renderApplication();
+  };
+
+  app.ticker.remove(originalApplicationRender, app);
+  app.ticker.add(app.render, app, -25);
+
   app.ticker.add((ticker) => {
     const speed = import.meta.env.DEV ? (window.__speed || 1) : 1;
     const dt = Math.min(ticker.deltaMS / 1000, 0.05) * speed;
@@ -1296,7 +1351,8 @@ async function boot() {
     advanceQueue();
     updateSlotReveal(dt);
     if (busy && !crystalPullPending && !singleZoomActive && cards.every((c) => c.done)) setBusy(false);
-    app.canvas.style.cursor = zoomIsOpen() ? 'pointer' : canSkip() ? 'pointer' : '';
+    const cursor = zoomIsOpen() ? 'pointer' : canSkip() ? 'pointer' : '';
+    if (app.canvas.style.cursor !== cursor) app.canvas.style.cursor = cursor;
 
     flash.alpha = Math.max(0, flash.alpha - dt * 2.2);
     crystalVfx.update(dt);

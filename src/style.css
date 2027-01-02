@@ -1438,3 +1438,113 @@ border-radius: 0 8px 8px 0;
     transition: none;
   }
 }
+
+/* Drawers: lay out once, then move only composited layers. */
+#collection,
+#left-drawer {
+  background: transparent;
+  transition: none;
+}
+
+#collection.is-shown,
+#collection.is-leaving,
+#left-drawer.is-leaving {
+  background: transparent;
+}
+
+.drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 5, 8, 0.78);
+  opacity: 0;
+  pointer-events: none;
+}
+
+#collection .col-sheet,
+#left-drawer .left-sheet {
+  left: 8px;
+  right: 8px;
+  width: auto;
+  background: #0b141a;
+  border-radius: 10px;
+  box-shadow: 0 10px 40px #000;
+  transition: none;
+}
+
+#collection .col-sheet {
+  border-right: 1px solid #2f4a58;
+  transform: translate3d(calc(100% + 16px), 0, 0);
+}
+
+#left-drawer .left-sheet {
+  border-left: 1px solid #2f4a58;
+  transform: translate3d(calc(-100% - 16px), 0, 0);
+}
+
+#collection .col-tongue,
+#left-drawer .left-tongue {
+  opacity: 0;
+  transition: none;
+}
+
+#collection .col-panel,
+#left-drawer .left-panel {
+  opacity: 1;
+  transition: none;
+}
+
+button.side-tab {
+  touch-action: none;
+}
+
+#collection.is-dragging,
+#collection.is-dragging *,
+#left-drawer.is-dragging,
+#left-drawer.is-dragging *,
+#settings-drawer.is-dragging,
+#settings-drawer.is-dragging *,
+#settings-scrim.is-dragging {
+  transition: none;
+}
+
+#settings-drawer,
+#settings-scrim,
+#settings-scrim.is-active {
+  transition: none;
+}
+
+#settings-drawer {
+  transform: translate3d(-50%, calc(-50dvh + var(--sd-bar-h)), 0);
+}
+
+/* Avoid resampling the blurred backdrop on every frame of drawer movement. */
+#settings-drawer.is-moving .sd-panel,
+#settings-drawer.is-moving button.sd-bar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+#settings-drawer.is-moving button.sd-bar {
+  background: rgb(7, 20, 28);
+}
+
+#col-grid {
+  contain: layout style;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+#col-grid .col-tile {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
+}
+
+#collection[hidden],
+#left-drawer[hidden] {
+  content-visibility: hidden;
+}
+
+.left-content {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}

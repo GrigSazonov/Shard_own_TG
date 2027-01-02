@@ -1,7 +1,8 @@
 import { setBackButton } from './telegram.js';
+import { createSideMotion, createVelocity, capturePointer, FLICK_SPEED, CAPTURE_PASSIVE } from './drawerMotion.js';
 
 // Visible side tabs. The left panel contains placeholders until real content is added.
-export function createSideDrawers({ collection, settingsDrawer, openCollection, isBlocked }) {
+export function createSideDrawers({ collection, settingsDrawer, openCollection, beginCollectionDrag, isBlocked }) {
   const layer = document.createElement('div');
   layer.id = 'side-tabs';
   layer.innerHTML = `
@@ -33,8 +34,8 @@ export function createSideDrawers({ collection, settingsDrawer, openCollection, 
   const rightTab = layer.querySelector('#collection-tab');
   const sheet = left.querySelector('.left-sheet');
   const collectionRoot = document.getElementById('collection');
+  const motion = createSideMotion(left, sheet, -1);
   let phase = 'closed';
-  let timer = 0;
 
   function sync() {
     const settingsActive = settingsDrawer.isOpen || settingsDrawer.isDragging;
@@ -47,8 +48,8 @@ export function createSideDrawers({ collection, settingsDrawer, openCollection, 
   }
 
   function hideLeft(restoreBack = true) {
-    clearTimeout(timer);
     const wasVisible = phase !== 'closed';
+    motion.reset();
     phase = 'closed';
     left.hidden = true;
     left.className = '';
@@ -57,36 +58,43 @@ export function createSideDrawers({ collection, settingsDrawer, openCollection, 
     sync();
   }
 
-  function openLeft() {
-    if (phase !== 'closed' || collection.isOpen || isBlocked()) return;
-    settingsDrawer.close();
-    clearTimeout(timer);
-    phase = 'opening';
-    left.hidden = false;
-    left.className = 'is-shown';
-    setBackButton(true, closeLeft);
-    sync();
-    void left.offsetWidth;
-    requestAnimationFrame(() => {
-      if (phase !== 'opening') return;
-      left.classList.add('is-pulled');
-      timer = setTimeout(() => {
-        if (phase !== 'opening') return;
+  function settleLeft(toOpen) {
+    if (toOpen) {
+      phase = 'opening';
+      left.classList.remove('is-leaving');
+      motion.animate(motion.travel, () => {
         phase = 'open';
         left.classList.add('is-open');
-      }, 380);
-    });
+        sync();
+      });
+    } else {
+      phase = 'closing';
+      left.classList.add('is-leaving');
+      motion.animate(motion.hiddenPosition, () => hideLeft());
+    }
+    sync();
+  }
+
+  function beginLeft() {
+    if (phase !== 'closed' || collection.isOpen || isBlocked()) return false;
+    settingsDrawer.close();
+    phase = 'opening';
+    left.hidden = false;
+    left.className = 'is-shown is-pulled is-open';
+    motion.prepare(0);
+    setBackButton(true, closeLeft);
+    sync();
+    return true;
+  }
+
+  function openLeft() {
+    if (!beginLeft()) return;
+    settleLeft(true);
   }
 
   function closeLeft() {
     if (phase === 'closed' || phase === 'closing') return;
-    clearTimeout(timer);
-    phase = 'closing';
-    left.classList.remove('is-dragging');
-    left.classList.add('is-leaving');
-    sheet.style.transform = '';
-    timer = setTimeout(() => hideLeft(), 380);
-    sync();
+    settleLeft(false);
   }
 
   function showCollection() {
@@ -94,6 +102,14 @@ export function createSideDrawers({ collection, settingsDrawer, openCollection, 
     settingsDrawer.close();
     openCollection();
     sync();
+  }
+
+  function beginRight() {
+    if (collection.isOpen || phase !== 'closed' || isBlocked()) return false;
+    settingsDrawer.close();
+    const ok = beginCollectionDrag ? beginCollectionDrag() : false;
+    sync();
+    return ok;
   }
 
   // Keep all entry points mutually exclusive, including existing collection swipes.
@@ -108,30 +124,84 @@ export function createSideDrawers({ collection, settingsDrawer, openCollection, 
     };
   }
 
-  function bindTab(tab, direction, activate) {
+  function finishLeftDrag(closing, startPosition, velocity, cancelled = false) {
+    motion.finishDrag();
+    const distance = closing ? startPosition - motion.position : motion.position;
+    const directed = closing ? -velocity : velocity;
+    let commit = distance >= (closing ? 72 : 24);
+    if (directed >= FLICK_SPEED && distance >= 12) commit = true;
+    else if (directed <= -FLICK_SPEED) commit = false;
+    if (cancelled) commit = false;
+    settleLeft(closing ? !commit : commit);
+  }
+
+  let swipe = null;
+  const velocity = createVelocity('x');
+
+  function bindTab(tab, direction, activate, which) {
     let start = null;
     let suppressClickUntil = 0;
+
     tab.addEventListener('pointerdown', (e) => {
       if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      start = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      try { tab.setPointerCapture(e.pointerId); } catch {}
-    });
-    tab.addEventListener('pointerup', (e) => {
+      start = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false };
+      velocity.reset(e);
+      capturePointer(tab, e.pointerId);
+    }, { passive: true });
+
+    // Window listeners survive hiding the tabs when a drawer begins to open.
+    window.addEventListener('pointermove', (e) => {
       const s = start;
-      start = null;
       if (!s || s.id !== e.pointerId) return;
+      velocity.add(e);
       const dx = e.clientX - s.x;
       const dy = e.clientY - s.y;
-      if (Math.abs(dx) > 10 || Math.abs(dy) > 10) suppressClickUntil = performance.now() + 500;
-      if (dx * direction >= 24 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (!s.dragging) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        if (dx * direction <= 0 || Math.abs(dx) <= Math.abs(dy) * 1.4) {
+          if (Math.abs(dy) >= 10) s.vertical = true;
+          return;
+        }
+        if (s.vertical) return;
+        const began = which === 'right' ? beginRight() : beginLeft();
+        if (!began) {
+          start = null;
+          suppressClickUntil = performance.now() + 500;
+          return;
+        }
+        s.dragging = true;
+        if (which === 'left') motion.begin();
+        capturePointer(which === 'right' ? collectionRoot : left, e.pointerId);
         suppressClickUntil = performance.now() + 500;
-        activate();
       }
-    });
-    tab.addEventListener('pointercancel', () => {
+      if (which === 'right') collection.dragOpen(dx);
+      else motion.drag(dx);
+    }, CAPTURE_PASSIVE);
+
+    function finish(e, cancelled) {
+      const s = start;
+      if (!s || s.id !== e.pointerId) return;
       start = null;
-      suppressClickUntil = performance.now() + 500;
-    });
+      const dx = e.clientX - s.x;
+      const dy = e.clientY - s.y;
+      if (cancelled || s.dragging || Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+        suppressClickUntil = performance.now() + 500;
+      }
+      if (!s.dragging) return;
+      velocity.add(e);
+      const v = cancelled ? 0 : velocity.get();
+      if (which === 'right') {
+        if (!cancelled) collection.dragOpen(dx);
+        collection.endDrag(v, cancelled);
+      } else {
+        if (!cancelled) motion.drag(dx);
+        finishLeftDrag(false, 0, v, cancelled);
+      }
+      sync();
+    }
+
+    window.addEventListener('pointerup', (e) => finish(e, false), CAPTURE_PASSIVE);
+    window.addEventListener('pointercancel', (e) => finish(e, true), CAPTURE_PASSIVE);
     tab.addEventListener('click', (e) => {
       if (e.detail !== 0 && performance.now() < suppressClickUntil) return;
       suppressClickUntil = 0;
@@ -139,63 +209,99 @@ export function createSideDrawers({ collection, settingsDrawer, openCollection, 
     });
   }
 
-  bindTab(rightTab, -1, showCollection);
-  bindTab(leftTab, 1, openLeft);
+  bindTab(rightTab, -1, showCollection, 'right');
+  bindTab(leftTab, 1, openLeft, 'left');
   left.querySelector('#left-drawer-close').addEventListener('click', closeLeft);
-  left.addEventListener('pointerdown', (e) => { if (e.target === left) closeLeft(); });
+  left.addEventListener('pointerdown', (e) => { if (e.target === left) closeLeft(); }, { passive: true });
 
-  let swipe = null;
   const interactive = 'button, input, label, select, a, textarea, #settings-drawer, #settings-scrim, #collection';
   window.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) return;
     swipe = null;
-    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const t = e.target;
     if (!(t instanceof Element)) return;
     if (phase === 'open') {
       if (!left.contains(t) || t.closest('button')) return;
-      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), closing: true, axis: null };
+      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), closing: true, axis: null, dragging: false, start: 0 };
     } else if (phase === 'closed' && !collection.isOpen && !isBlocked() && !settingsDrawer.isOpen && !settingsDrawer.isDragging) {
       if (t.closest(interactive)) return;
-      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), closing: false, axis: null };
+      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), closing: false, axis: null, dragging: false, start: 0 };
     }
-  }, true);
+    if (swipe) velocity.reset(e);
+  }, CAPTURE_PASSIVE);
 
   window.addEventListener('pointermove', (e) => {
     const s = swipe;
     if (!s || s.id !== e.pointerId) return;
+    velocity.add(e);
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
     if (!s.axis && (Math.abs(dx) >= 10 || Math.abs(dy) >= 10)) {
       s.axis = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'x' : 'y';
     }
-    if (s.closing && s.axis === 'x' && phase === 'open') {
-      left.classList.add('is-dragging');
-      sheet.style.transform = `translateX(${Math.min(0, dx)}px)`;
+    if (s.axis !== 'x') return;
+    if (!s.dragging) {
+      if (s.closing) {
+        if (dx >= 0 || phase !== 'open') return;
+        motion.begin();
+        s.start = motion.position;
+        capturePointer(left, e.pointerId);
+      } else {
+        if (dx <= 0 || settingsDrawer.isOpen || settingsDrawer.isDragging) return;
+        if (!beginLeft()) {
+          swipe = null;
+          return;
+        }
+        motion.begin();
+        capturePointer(left, e.pointerId);
+      }
+      s.dragging = true;
     }
-  }, true);
+    if (phase === 'closed' || phase === 'closing') return;
+    motion.drag(s.closing ? s.start + Math.min(0, dx) : dx);
+  }, CAPTURE_PASSIVE);
+
+  // Prevent the browser from taking over a horizontal drag, while retaining vertical scrolling.
+  window.addEventListener('touchmove', (e) => {
+    if (!swipe || swipe.axis !== 'x' || !swipe.dragging) return;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
 
   window.addEventListener('pointerup', (e) => {
     const s = swipe;
+    if (s && s.id !== e.pointerId) return;
     swipe = null;
-    if (!s || s.id !== e.pointerId) return;
+    if (!s) return;
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
+    velocity.add(e);
+    const v = velocity.get();
+
+    if (s.dragging) {
+      if (phase !== 'open' && phase !== 'opening') return;
+      motion.drag(s.closing ? s.start + Math.min(0, dx) : dx);
+      let commitVelocity = v;
+      finishLeftDrag(s.closing, s.start, commitVelocity);
+      return;
+    }
+
     const quickHorizontal = performance.now() - s.t <= 700 && Math.abs(dx) >= 65 && Math.abs(dx) > Math.abs(dy) * 1.4;
     if (s.closing) {
-      if (phase !== 'open') return;
-      left.classList.remove('is-dragging');
-      if ((s.axis === 'x' && dx <= -72) || (quickHorizontal && dx < 0)) closeLeft();
-      else sheet.style.transform = '';
+      if (phase === 'open' && quickHorizontal && dx < 0) closeLeft();
     } else if (dx >= 65 && Math.abs(dx) > Math.abs(dy) * 1.4 && s.axis !== 'y') {
       openLeft();
     }
-  }, true);
+  }, CAPTURE_PASSIVE);
 
-  window.addEventListener('pointercancel', () => {
+  window.addEventListener('pointercancel', (e) => {
+    const s = swipe;
+    if (!s || s.id !== e.pointerId) return;
     swipe = null;
-    left.classList.remove('is-dragging');
-    if (phase === 'open') sheet.style.transform = '';
-  }, true);
+    if (s.dragging && (phase === 'open' || phase === 'opening')) {
+      finishLeftDrag(s.closing, s.start, 0, true);
+    }
+  }, CAPTURE_PASSIVE);
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && phase !== 'closed') closeLeft();

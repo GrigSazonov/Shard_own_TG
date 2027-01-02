@@ -2,6 +2,7 @@ import { portraitPath } from './heroes.js';
 import { makePortraitCanvas } from './art.js';
 import { RARITY } from './card.js';
 import { setBackButton } from './telegram.js';
+import { createSideMotion, FLICK_SPEED } from './drawerMotion.js';
 
 const STORE = 'raid-collection';
 const ACH_EPICS_KEY = 'raid-ach-all-epics';
@@ -60,13 +61,12 @@ export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange
   let bannerTimer = 0;
   let bannerHideTimer = 0;
   let phase = 'closed';
-  let motionTimer = 0;
   let dragging = false;
-  const PULL_MS = 380;
-  const UNFOLD_MS = 420;
-  const SLIDE_MS = 380;
   const COMMIT_PX = 48;
   const CLOSE_COMMIT_PX = 72;
+  const motion = createSideMotion(el.root, el.sheet, 1);
+  let revision = 0;
+  let rendered = null;
 
   const save = () => {
     try {
@@ -74,6 +74,7 @@ export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange
     } catch {
       // Ignore storage quota errors
     }
+    revision++;
     onSave?.(data);
   };
   const owned = (setId) => (data[setId] ||= {});
@@ -106,6 +107,7 @@ export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange
       } catch {
         // Ignore
       }
+      revision++;
       onChange?.();
       if (phase !== 'closed') render();
     }
@@ -188,6 +190,7 @@ export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange
   const uniqueCount = (setId) => Object.keys(owned(setId)).length;
 
   function render() {
+    rendered = { openSet, filter, face: faceOf(), revision, count: heroesOf(openSet).length, storedBox: owned(openSet) };
     const box = owned(openSet);
     const all = heroesOf(openSet);
     const byKey = new Map(all.map((h) => [h.key, h]));
@@ -257,157 +260,119 @@ export function createCollection({ heroesOf, faceOf = () => 'portrait', onChange
     }
   }
 
-  function clearMotion() {
-    clearTimeout(motionTimer);
-    motionTimer = 0;
-  }
-
-  function tongueWidth() {
-    const probe = document.createElement('div');
-    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:var(--tongue-w)';
-    el.root.appendChild(probe);
-    const width = probe.getBoundingClientRect().width;
-    probe.remove();
-    return width || Math.min(120, el.root.clientWidth * 0.34);
-  }
-
-  function currentPull() {
-    return parseFloat(getComputedStyle(el.root).getPropertyValue('--pull')) || 0;
-  }
-
-  function currentShift() {
-    return parseFloat(getComputedStyle(el.root).getPropertyValue('--shift')) || 0;
-  }
-
-  function setPull(px) {
-    const max = tongueWidth();
-    el.root.style.setProperty('--pull', `${Math.max(0, Math.min(max, px))}px`);
-  }
-
-  function setShift(px) {
-    el.root.style.setProperty('--shift', `${Math.max(0, px)}px`);
-  }
-
   function showSheet(setId) {
     openSet = setId;
     filter = 'all';
-    render();
+    const cached = rendered && rendered.openSet === openSet && rendered.filter === filter &&
+      rendered.face === faceOf() && rendered.revision === revision &&
+      rendered.count === heroesOf(openSet).length && rendered.storedBox === data[openSet];
+    if (!cached) render();
     el.root.hidden = false;
-    el.root.classList.add('is-shown');
-    el.root.classList.remove('is-open', 'is-pulled');
+    el.root.classList.add('is-shown', 'is-pulled', 'is-open');
+    el.root.classList.remove('is-leaving');
+    motion.prepare(0);
     setBackButton(true, close);
   }
 
-  function unfold() {
-    dragging = false;
-    el.root.classList.remove('is-dragging');
-    el.root.classList.add('is-pulled', 'is-open');
-    setPull(tongueWidth());
-    phase = 'open';
-  }
-
   function hideSheet() {
+    motion.reset();
     el.root.hidden = true;
     el.root.classList.remove('is-shown', 'is-pulled', 'is-open', 'is-dragging', 'is-leaving');
-    el.root.style.setProperty('--pull', '0px');
-    el.root.style.setProperty('--shift', '0px');
     openSet = null;
     phase = 'closed';
     dragging = false;
     setBackButton(false);
   }
 
+  function unfold() {
+    dragging = false;
+    phase = 'opening';
+    el.root.classList.remove('is-leaving');
+    motion.animate(motion.travel, () => {
+      phase = 'open';
+    });
+  }
+
   function beginDrag(setId) {
     if (phase !== 'closed') return false;
-    clearMotion();
     showSheet(setId);
     phase = 'opening';
     dragging = true;
-    el.root.classList.add('is-dragging');
-    setPull(0);
+    motion.begin();
     return true;
   }
 
   function dragOpen(dx) {
     if (!dragging || phase !== 'opening') return;
-    setPull(-dx);
+    motion.drag(-dx);
   }
 
-  function endDrag() {
+  function endDrag(velocity = 0, cancelled = false) {
     if (!dragging || phase !== 'opening') return false;
+    motion.finishDrag();
+    const distance = motion.position;
+    const inward = -velocity; // positive = towards opening on the right drawer
     dragging = false;
-    el.root.classList.remove('is-dragging');
-    if (currentPull() >= COMMIT_PX) {
-      el.root.classList.add('is-pulled');
+    let commit = distance >= COMMIT_PX;
+    if (inward >= FLICK_SPEED && distance >= 12) commit = true;
+    else if (inward <= -FLICK_SPEED) commit = false;
+    if (cancelled) commit = false;
+    if (commit) {
       unfold();
       return true;
     }
-    setPull(0);
-    motionTimer = setTimeout(hideSheet, SLIDE_MS);
-    phase = 'closing';
+    slideOut();
     return false;
   }
 
   function open(setId) {
     if (phase !== 'closed') return;
-    clearMotion();
     showSheet(setId);
-    phase = 'opening';
-    setPull(0);
-    void el.root.offsetWidth;
-    requestAnimationFrame(() => {
-      el.root.classList.add('is-pulled');
-      setPull(tongueWidth());
-      motionTimer = setTimeout(unfold, PULL_MS);
-    });
+    unfold();
   }
 
   function beginCloseDrag() {
-    if (phase !== 'open') return false;
-    clearMotion();
+    if (phase !== 'open' && phase !== 'opening') return false;
+    motion.begin();
+    closeStart = motion.position;
     dragging = true;
-    el.root.classList.add('is-dragging');
     el.root.classList.remove('is-leaving');
-    setShift(0);
     return true;
   }
 
+  let closeStart = 0;
+
   function dragClose(dx) {
-    if (!dragging || phase !== 'open') return;
-    setShift(dx);
+    if (!dragging || (phase !== 'open' && phase !== 'opening')) return;
+    motion.drag(closeStart + Math.min(0, -dx));
   }
 
   function slideOut() {
     dragging = false;
     phase = 'closing';
-    el.root.classList.remove('is-dragging');
     el.root.classList.add('is-leaving');
-    motionTimer = setTimeout(hideSheet, SLIDE_MS);
+    motion.animate(motion.hiddenPosition, hideSheet);
   }
 
-  function endCloseDrag() {
-    if (!dragging || phase !== 'open') return false;
+  function endCloseDrag(velocity = 0, cancelled = false) {
+    if (!dragging || (phase !== 'open' && phase !== 'opening')) return false;
+    motion.finishDrag();
     dragging = false;
-    el.root.classList.remove('is-dragging');
-    if (currentShift() >= CLOSE_COMMIT_PX) {
+    const distance = closeStart - motion.position;
+    let commit = distance >= CLOSE_COMMIT_PX;
+    if (velocity >= FLICK_SPEED && distance >= 12) commit = true;
+    else if (velocity <= -FLICK_SPEED) commit = false;
+    if (cancelled) commit = false;
+    if (commit) {
       slideOut();
       return true;
     }
-    setShift(0);
+    unfold();
     return false;
   }
 
   function close() {
     if (phase === 'closed' || phase === 'closing') return;
-    clearMotion();
-    dragging = false;
-    if (phase !== 'open') {
-      phase = 'closing';
-      el.root.classList.remove('is-dragging');
-      setPull(0);
-      motionTimer = setTimeout(hideSheet, SLIDE_MS);
-      return;
-    }
     slideOut();
   }
 
