@@ -62,6 +62,10 @@ async function handle(msg) {
     console.error('Ошибка в bot\\buttons.json:', e.message);
     return;
   }
+  try {
+    const src = (text.split(/\s+/)[1] || 'direct').slice(0, 64);
+    fs.appendFileSync(path.join(DIR, 'starts.log'), new Date().toISOString() + '\t' + src + '\t' + (msg.from?.id || msg.chat.id) + '\n');
+  } catch (e) { console.error('starts.log:', e.message); }
   const sent = await call('sendMessage', {
     chat_id: msg.chat.id,
     text: cfg.welcomeText,
