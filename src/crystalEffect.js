@@ -506,6 +506,33 @@ function makeBeamTexture(color, core, baseScale = 1) {
   g.putImageData(img, 0, 0);
   const tex = Texture.from(c);
   tex._widthBoost = widthBoost;
+
+  // Continue the beam backwards behind the crystal, fading to zero without a hard base edge.
+  const th = 128;
+  const tc = makeCanvas(w, th);
+  const tg = tc.getContext('2d');
+  const tailImg = tg.createImageData(w, th);
+  for (let y = 0; y < th; y++) {
+    const u = y / (th - 1); // 0 at the far end behind the crystal, 1 at the original base
+    const fade = u * u * (3 - 2 * u);
+    const width = 0.25 + 0.75 * fade;
+    for (let x = 0; x < w; x++) {
+      const sx = w / 2 + (x - w / 2) / width;
+      const i = (y * w + x) * 4;
+      if (sx < 0 || sx > w - 1) continue;
+      const x0 = Math.floor(sx);
+      const x1 = Math.min(w - 1, x0 + 1);
+      const f = sx - x0;
+      const a = ((h - 1) * w + x0) * 4;
+      const b = ((h - 1) * w + x1) * 4;
+      for (let j = 0; j < 3; j++) {
+        tailImg.data[i + j] = lerp(img.data[a + j], img.data[b + j], f);
+      }
+      tailImg.data[i + 3] = lerp(img.data[a + 3], img.data[b + 3], f) * fade;
+    }
+  }
+  tg.putImageData(tailImg, 0, 0);
+  tex._tailTexture = Texture.from(tc);
   return tex;
 }
 
@@ -752,7 +779,16 @@ export class CrystalEffect extends Container {
       hot.blendMode = 'add';
       hot.tint = 0xffffff;
       hot.visible = spec.interior === true;
-      ray.addChild(soft, sharp, flare, hot);
+      const softTail = new Sprite(tex._tailTexture);
+      const sharpTail = new Sprite(tex._tailTexture);
+      for (const tail of [softTail, sharpTail]) {
+        tail.anchor.set(0.5, 1);
+        tail.rotation = Math.PI;
+        tail.blendMode = 'add';
+      }
+      ray.addChild(softTail, sharpTail, soft, sharp, flare, hot);
+      ray.softTail = softTail;
+      ray.sharpTail = sharpTail;
       ray.rotation = spec.angleDeg * Math.PI / 180;
       ray.soft = soft;
       ray.sharp = sharp;
@@ -761,7 +797,7 @@ export class CrystalEffect extends Container {
       ray.spec = spec;
       ray.visible = false;
       this.facetRays.push(ray);
-      (spec.layer === 'back' ? this.backRaysLayer : this.frontRaysLayer).addChild(ray);
+      this.backRaysLayer.addChild(ray);
     }
 
     // 6. Молнии — внутри crystalRig поверх лучей, поэтому наклоняются и трясутся вместе с кристаллом
@@ -1057,6 +1093,8 @@ export class CrystalEffect extends Container {
       const tex = this.beamTextures[Math.floor(Math.random() * this.beamTextures.length)];
       ray.soft.texture = tex;
       ray.sharp.texture = tex;
+      ray.softTail.texture = tex._tailTexture;
+      ray.sharpTail.texture = tex._tailTexture;
     }
     // Выбираем collapseCount случайных лучей по кругу и задаём им разрозненные моменты схлопывания
     const candidates = this.facetRays
@@ -1590,6 +1628,15 @@ export class CrystalEffect extends Container {
       const a = spec.alpha * shoot * flick * rayFade * colK;
       ray.soft.alpha = Math.min(1, a * 0.72);
       ray.sharp.alpha = Math.min(1, a);
+      // Extend along the same axis towards the center, keeping the original outer end.
+      const towardsCenter = spec.x * Math.sin(ray.rotation) - spec.y * Math.cos(ray.rotation);
+      const tailLength = H * Math.max(0.28, towardsCenter) * colK;
+      ray.softTail.width = ray.soft.width;
+      ray.sharpTail.width = ray.sharp.width;
+      ray.softTail.height = tailLength;
+      ray.sharpTail.height = tailLength;
+      ray.softTail.alpha = ray.soft.alpha;
+      ray.sharpTail.alpha = ray.sharp.alpha;
       ray.flare.visible = false;
       ray.hot.visible = false;
     }
