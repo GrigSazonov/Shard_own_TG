@@ -39,9 +39,11 @@ export function initTelegram() {
     tg.expand?.();
   // Свайп вниз не сворачивает мини-апп: не спорит со шторкой опций (Bot API 7.7+).
   try { tg.disableVerticalSwipes?.(); } catch (e) { /* старый клиент */ }
-    if (supportsFullscreen() && localStorage.getItem('raid-fullscreen') !== '0') {
+    // The game is always fullscreen when the Telegram client supports it.
+    if (supportsFullscreen()) {
       try { tg.requestFullscreen(); } catch {}
     }
+    try { localStorage.removeItem('raid-fullscreen'); } catch {}
     tg.disableVerticalSwipes?.();
     try { tg.lockOrientation?.(); } catch {}
     tg.setHeaderColor?.(BG_COLOR);

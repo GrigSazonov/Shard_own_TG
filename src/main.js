@@ -12,7 +12,7 @@ import { CrystalVoidEffect } from './crystalVoidEffect.js';
 import { CrystalZirconEffect } from './crystalZirconEffect.js';
 import { preloadCrystalAudio, unlockCrystalAudio, playCrystalAudio, skipCrystalAudio, stopCrystalAudio } from './crystalAudio.js';
 import { preloadCardAppearAudio, playCardAppearAudio, playCardRevealClickAudio } from './cardAudio.js';
-import { initTelegram, hapticImpact, createCloudSync, COLLECTION_RESET_VERSION, supportsFullscreen, isFullscreen, setFullscreen, onFullscreenChange } from './telegram.js';
+import { initTelegram, hapticImpact, createCloudSync, COLLECTION_RESET_VERSION } from './telegram.js';
 import { createSettingsDrawer } from './settingsDrawer.js';
 import { createSideDrawers } from './sideDrawers.js';
 import { createVelocity, capturePointer, FLICK_SPEED, CAPTURE_PASSIVE } from './drawerMotion.js';
@@ -78,18 +78,6 @@ boot();
 
 async function boot() {
   initTelegram();
-
-  const fsWrap = document.getElementById('fullscreen-wrap');
-  const fsToggle = document.getElementById('fullscreen');
-  if (fsWrap && fsToggle && supportsFullscreen()) {
-    fsWrap.hidden = false;
-    fsToggle.checked = isFullscreen() || localStorage.getItem('raid-fullscreen') !== '0';
-    fsToggle.addEventListener('change', () => setFullscreen(fsToggle.checked));
-    onFullscreenChange((active) => {
-      fsToggle.checked = active;
-      try { localStorage.setItem('raid-fullscreen', active ? '1' : '0'); } catch {}
-    });
-  }
 
   await app.init({
     width: getFrameWidth(),

@@ -15,19 +15,83 @@ export function createSideDrawers({ collection, settingsDrawer, openCollection, 
   left.innerHTML = `
     <div class="left-sheet" role="dialog" aria-modal="true" aria-labelledby="left-drawer-title">
       <div class="left-tongue" aria-hidden="true">Скоро</div>
+
       <div class="col-panel left-panel">
         <div class="col-head">
-          <h2 id="left-drawer-title" style="margin-right:auto">Новый раздел</h2>
+          <h2 id="left-drawer-title" style="margin-right:auto">Ивенты призыва</h2>
           <button type="button" class="col-close" id="left-drawer-close" aria-label="Закрыть">✕</button>
         </div>
-        <div class="left-content">
-          <p>Здесь пока тестовое наполнение. Скоро добавим настоящий контент.</p>
-          <div id="left-drawer-content" class="left-grid">
-            ${[1, 2, 3, 4, 5, 6].map((n) => `<div class="col-tile"><div class="left-placeholder">?</div><div class="col-name">Заглушка ${n}</div></div>`).join('')}
+        <div class="left-content events-content">
+          <p class="events-lead">Бонусы призыва. Сейчас работает только «2x ивент».</p>
+          <div id="left-drawer-content" class="events-list">
+            <label class="event-row event-row-live">
+              <span class="event-copy">
+                <span class="event-kicker">Действует</span>
+                <span class="event-title">2x ивент</span>
+                <span class="event-desc">Удваивает шанс эпических, легендарных и мифических героев.</span>
+              </span>
+              <span class="event-switch">
+                <span class="event-switch-slot"></span>
+                <span class="event-switch-ui" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <div class="event-row is-soon" aria-disabled="true">
+              <span class="event-copy">
+                <span class="event-kicker">Скоро</span>
+                <span class="event-title">x15 на героя</span>
+                <span class="event-desc">Повышенный шанс выбранного героя. Множитель обычного буста призыва.</span>
+              </span>
+              <span class="event-hero" aria-hidden="true"><span>?</span><small>герой</small></span>
+            </div>
+
+            <div class="event-row is-soon" aria-disabled="true">
+              <span class="event-copy">
+                <span class="event-kicker">Скоро</span>
+                <span class="event-title">x20 Progressive Chance</span>
+                <span class="event-desc">Выбор одного героя из пула. Шанс на него растёт, шанс редкости не меняется.</span>
+              </span>
+              <span class="event-hero" aria-hidden="true"><span>?</span><small>герой</small></span>
+            </div>
+
+            <div class="event-row is-soon" aria-disabled="true">
+              <span class="event-copy">
+                <span class="event-kicker">Скоро</span>
+                <span class="event-title">x25 на героя</span>
+                <span class="event-desc">Тот же выбор конкретного героя, с более высоким множителем.</span>
+              </span>
+              <span class="event-hero" aria-hidden="true"><span>?</span><small>герой</small></span>
+            </div>
+
+            <div class="event-row is-soon" aria-disabled="true">
+              <span class="event-copy">
+                <span class="event-kicker">Скоро</span>
+                <span class="event-title">Дополнительный легендарный</span>
+                <span class="event-desc">Если выпадает легендарный герой, выдаётся ещё один, другой.</span>
+              </span>
+              <span class="event-soon-mark" aria-hidden="true">—</span>
+            </div>
+
+            <div class="event-row is-soon" aria-disabled="true">
+              <span class="event-copy">
+                <span class="event-kicker">Скоро</span>
+                <span class="event-title">Summon Rush</span>
+                <span class="event-desc">Турнир призыва: очки за открытые осколки, без изменения шансов.</span>
+              </span>
+              <span class="event-soon-mark" aria-hidden="true">—</span>
+            </div>
           </div>
         </div>
       </div>
     </div>`;
+  const doubleInput = document.getElementById('double');
+  const doubleSlot = left.querySelector('.event-switch-slot');
+  if (doubleInput && doubleSlot) {
+    doubleInput.hidden = false;
+    doubleInput.removeAttribute('hidden');
+    doubleSlot.replaceWith(doubleInput);
+  }
+
   document.body.append(layer, left);
 
   const leftTab = layer.querySelector('#left-drawer-tab');
