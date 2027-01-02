@@ -1713,3 +1713,10 @@ button.side-tab {
 #double-hold {
   display: none;
 }
+
+/* Keep the set buttons where they were after the bottom checkboxes were removed. */
+#buttons.bottom-spacer {
+  height: 19px;
+  visibility: hidden;
+  pointer-events: none;
+}
