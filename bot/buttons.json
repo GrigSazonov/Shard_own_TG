@@ -7,8 +7,8 @@
   "rows": [
     [
       {
-        "text": "О проекте",
-        "callback_data": "about"
+        "text": "Назад",
+        "url": "https://t.me/ShardOpener"
       }
     ],
     [
