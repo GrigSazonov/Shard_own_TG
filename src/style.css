@@ -549,6 +549,7 @@ button:disabled {
 .crystal-slot[data-shard="ancient"] { --cs-glow: rgba(255, 206, 84, 0.6); }
 .crystal-slot[data-shard="mythical"] { --cs-glow: rgba(255, 70, 70, 0.6); }
 .crystal-slot[data-shard="void"] { --cs-glow: rgba(186, 110, 255, 0.65); }
+.crystal-slot[data-shard="zircon"] { --cs-glow: rgba(255, 60, 95, 0.65); }
 
 .crystal-slot.is-pressed .cs-img {
   transform: scale(0.92);
@@ -1053,6 +1054,7 @@ button.crystal-slot.slot-reveal-fast .cs-img {
 button.crystal-slot { --cs-tag-accent: #ffce54; --cs-tag-base: #39301d; }
 button.crystal-slot[data-shard="mythical"] { --cs-tag-accent: #ff5d55; --cs-tag-base: #431c1b; }
 button.crystal-slot[data-shard="void"] { --cs-tag-accent: #c080ff; --cs-tag-base: #321e48; }
+button.crystal-slot[data-shard="zircon"] { --cs-tag-accent: #ff5575; --cs-tag-base: #451824; }
 
 .cs-tag {
   position: absolute;

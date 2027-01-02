@@ -167,3 +167,53 @@ export function createSacredGacha() {
     pull: (n) => Array.from({ length: n }, pullOne),
   };
 }
+
+// Zircon (Cursed Remnants) base rates: Epic 97.5%, Mythical 2.5% (no Legendary, no Rare).
+// Mercy: after 24 zircons without a Mythical, +1% per further zircon until one drops.
+export const ZIRCON_BASE_RATES = { mythical: 0.025 };
+
+const ZIRCON_MYTH_MERCY_START = 24;
+const ZIRCON_MYTH_MERCY_STEP = 0.01;
+
+export function createZirconGacha() {
+  const state = {
+    pulls: 0,
+    sinceEpic: 0,
+    sinceLeg: 0,
+    sinceMyth: 0,
+    double: false,
+    counts: { rare: 0, epic: 0, legendary: 0, mythical: 0 },
+  };
+
+  function chances() {
+    const mult = state.double ? 2 : 1;
+    const mythBonus = Math.max(0, state.sinceMyth - ZIRCON_MYTH_MERCY_START + 1) * ZIRCON_MYTH_MERCY_STEP;
+    const mythical = Math.min(1, ZIRCON_BASE_RATES.mythical * mult + mythBonus);
+    const epic = 1 - mythical;
+    return { mythical, legendary: 0, epic, rare: 0 };
+  }
+
+  function pullOne() {
+    const c = chances();
+    const r = Math.random();
+    let rarity;
+    if (r < c.mythical) {
+      rarity = 'mythical';
+      state.sinceMyth = 0;
+      state.sinceEpic++;
+    } else {
+      rarity = 'epic';
+      state.sinceEpic = 0;
+      state.sinceMyth++;
+    }
+    state.pulls++;
+    state.counts[rarity]++;
+    return rarity;
+  }
+
+  return {
+    state,
+    chances,
+    pull: (n) => Array.from({ length: n }, pullOne),
+  };
+}

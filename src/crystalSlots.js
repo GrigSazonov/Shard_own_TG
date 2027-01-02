@@ -26,8 +26,9 @@ const ART = {
   ancient: BASE + 'assets/vfx/crystal_yellow_v2.webp',
   mythical: BASE + 'assets/vfx/crystal_red_v2.webp',
   void: BASE + 'assets/vfx/crystal_void_v2.webp',
+  zircon: BASE + 'assets/vfx/crystal_zircon_v1.webp',
 };
-const LABEL = { ancient: 'жёлтый кристалл', mythical: 'красный кристалл', void: 'кристалл войда' };
+const LABEL = { ancient: 'жёлтый кристалл', mythical: 'красный кристалл', void: 'кристалл войда', zircon: 'циркон' };
 
 function loadShard() {
   try {
@@ -103,8 +104,8 @@ export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
   let locked = false;
   let picker = null; // { items: [{ el, shard, kind, index }], choosing }
 
-  // Предзагрузка картинок всех трёх кристаллов.
-  for (const s of SHARDS) {
+  // Предзагрузка картинок всех кристаллов (включая циркон).
+  for (const s of Object.keys(ART)) {
     const img = new Image();
     img.src = ART[s];
     if (img.decode) img.decode().catch(() => {});
@@ -112,17 +113,30 @@ export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
 
   const nextShard = () => SHARDS[(SHARDS.indexOf(shard) + 1) % SHARDS.length];
 
-  function render() {
-    for (const b of slots) {
-      b.dataset.shard = shard;
-      const img = b.querySelector('.cs-img');
-      if (img.getAttribute('src') !== ART[shard]) img.src = ART[shard];
+  const rightShardFor = () => (!picker && shard === 'ancient' ? 'zircon' : shard);
+
+  function setTagLabel(b, text) {
+    for (const el of b.querySelectorAll('.cs-tag-label, .cs-tag-emboss')) {
+      if (el.textContent !== text) el.textContent = text;
     }
+  }
+
+  function render() {
+    const rightShard = rightShardFor();
+    for (const b of slots) {
+      const s = b === btn ? rightShard : shard;
+      b.dataset.shard = s;
+      const img = b.querySelector('.cs-img');
+      if (img.getAttribute('src') !== ART[s]) img.src = ART[s];
+    }
+    setTagLabel(btn, rightShard === 'zircon' ? '×1' : '×10');
     btn.setAttribute(
       'aria-label',
       picker
         ? 'Выбрать кристалл: ' + LABEL[shard]
-        : 'Открыть десятку (x10): ' + LABEL[shard] + '. Долгое нажатие — сменить на ' + LABEL[nextShard()],
+        : rightShard === 'zircon'
+          ? 'Открыть одну карту (x1): ' + LABEL.zircon + '. Долгое нажатие — сменить на ' + LABEL[nextShard()]
+          : 'Открыть десятку (x10): ' + LABEL[shard] + '. Долгое нажатие — сменить на ' + LABEL[nextShard()],
     );
     if (leftBtn) {
       leftBtn.setAttribute(
@@ -134,11 +148,14 @@ export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
 
   function setShard(s) {
     shard = s;
+    const rightShard = rightShardFor();
     for (const b of slots) {
-      b.dataset.shard = shard;
+      const bs = b === btn ? rightShard : shard;
+      b.dataset.shard = bs;
       const img = b.querySelector('.cs-img');
-      if (img.getAttribute('src') !== ART[shard]) img.src = ART[shard];
+      if (img.getAttribute('src') !== ART[bs]) img.src = ART[bs];
     }
+    setTagLabel(btn, rightShard === 'zircon' ? '×1' : '×10');
   }
 
   // ── Стартовый пикер ──────────────────────────────────────────────────────
@@ -272,8 +289,12 @@ export function createCrystalSlots({ onTap, onTapSingle, onPick, haptic }) {
     };
 
     const fireTap = () => {
-      if (isRight) onTap(shard);
-      else (onTapSingle || onTap)(shard);
+      if (isRight) {
+        if (shard === 'ancient') (onTapSingle || onTap)('zircon');
+        else onTap(shard);
+      } else {
+        (onTapSingle || onTap)(shard);
+      }
     };
 
     b.addEventListener('pointerdown', (e) => {

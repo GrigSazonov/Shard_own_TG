@@ -1,5 +1,5 @@
 import { Application, Container, Sprite, Texture, Text, Graphics } from 'pixi.js';
-import { createGacha, createSacredGacha, createPrimalGacha } from './gacha.js';
+import { createGacha, createSacredGacha, createPrimalGacha, createZirconGacha } from './gacha.js';
 import { buildLibraryPool, pickHero, splitByShard } from './heroes.js';
 import { createCollection } from './collection.js';
 import { Card, RARITY } from './card.js';
@@ -9,6 +9,7 @@ import { Lightning } from './lightning.js';
 import { CrystalEffect } from './crystalEffect.js';
 import { CrystalRedEffect } from './crystalRedEffect.js';
 import { CrystalVoidEffect } from './crystalVoidEffect.js';
+import { CrystalZirconEffect } from './crystalZirconEffect.js';
 import { preloadCrystalAudio, unlockCrystalAudio, playCrystalAudio, skipCrystalAudio, stopCrystalAudio } from './crystalAudio.js';
 import { preloadCardAppearAudio, playCardAppearAudio, playCardRevealClickAudio } from './cardAudio.js';
 import { initTelegram, hapticImpact, createCloudSync, COLLECTION_RESET_VERSION, supportsFullscreen, isFullscreen, setFullscreen, onFullscreenChange } from './telegram.js';
@@ -151,6 +152,8 @@ async function boot() {
   root.addChild(crystalRedVfx);
   const crystalVoidVfx = new CrystalVoidEffect(W, H);
   root.addChild(crystalVoidVfx);
+  const crystalZirconVfx = new CrystalZirconEffect(W, H);
+  root.addChild(crystalZirconVfx);
 
   let cards = [];
   let zoomCard = null;
@@ -188,6 +191,7 @@ async function boot() {
       crystalVfx.resize(W, H);
       crystalRedVfx.resize(W, H);
       crystalVoidVfx.resize(W, H);
+      crystalZirconVfx.resize(W, H);
       cards.forEach((c, i) => {
         c.setLabelGap(layout.labelGap ?? 6);
         c.setLabelStyle(layout.labelStyle);
@@ -230,6 +234,7 @@ async function boot() {
     crystalVfx.setCoverBounds(covX, covY, covW, covH);
     crystalRedVfx.setCoverBounds(covX, covY, covW, covH);
     crystalVoidVfx.setCoverBounds(covX, covY, covW, covH);
+    crystalZirconVfx.setCoverBounds(covX, covY, covW, covH);
   }
   window.addEventListener('resize', fit);
   window.addEventListener('tg-viewport', fit);
@@ -247,6 +252,7 @@ async function boot() {
     ancient:  { label: 'Сакральный', gacha: createSacredGacha() },
     void:     { label: 'Тёмный',     gacha: createGacha() },
     mythical: { label: 'Мифический', gacha: createPrimalGacha() },
+    zircon:   { label: 'Циркон',     gacha: createZirconGacha() },
   };
   const library = buildLibraryPool();
   const libraryHeroes = Object.values(library).flat();
@@ -306,7 +312,7 @@ async function boot() {
     cloud.scheduleSave(() => ({
       collectionData: collection.getData(),
       setId,
-      shardId,
+      shardId: shardId === 'zircon' ? 'ancient' : shardId,
     }));
 
   const collection = createCollection({
@@ -340,7 +346,7 @@ async function boot() {
     shardId = id;
     gacha = SHARDS[id].gacha;
     gacha.state.double = ui.double.checked;
-    localStorage.setItem('raid-shard', id);
+    if (id !== 'zircon') localStorage.setItem('raid-shard', id);
     renderStats();
     if (changed && saveCloud) scheduleCloudSave();
   }
@@ -372,6 +378,13 @@ async function boot() {
   function renderStats() {
     const s = gacha.state;
     const c = gacha.chances();
+    if (shardId === 'zircon') {
+      ui.stats.textContent =
+        `${SHARDS.zircon.label}: открыто ${s.pulls} · Epic ${s.counts.epic} · Mythical ${s.counts.mythical}` +
+        ` · без мифика ${s.sinceMyth}` +
+        ` · шанс: Epic ${pct(c.epic)}, Mythical ${pct(c.mythical)}`;
+      return;
+    }
     const mythPart = s.counts.mythical !== undefined
       ? ` · Mythical ${s.counts.mythical} · без мифика ${s.sinceMyth}`
       : '';
@@ -600,7 +613,7 @@ async function boot() {
   // ── VFX-кнопки кристаллов = вскрытие десятки своего осколка ─────────────────
   // Клик: стереть поле → проиграть VFX → по окончании VFX появляется первая карта
   // и десятка открывается как обычно. Пока идёт открытие, повторные клики игнорируются.
-  const crystalVfxByShard = { ancient: crystalVfx, mythical: crystalRedVfx, void: crystalVoidVfx };
+  const crystalVfxByShard = { ancient: crystalVfx, mythical: crystalRedVfx, void: crystalVoidVfx, zircon: crystalZirconVfx };
   let crystalPullSeq = 0;
   let crystalPullPending = false;
   let activeCrystalVfx = null;
@@ -612,6 +625,7 @@ async function boot() {
     crystalVfx.stop();
     crystalRedVfx.stop();
     crystalVoidVfx.stop();
+    crystalZirconVfx.stop();
   }
 
   function clearCardField() {
@@ -674,7 +688,7 @@ async function boot() {
   let slotReveal = null; // { mode: 'seq' | 'wave' | 'skip', t, started10 }
 
   function startPickerPull(shard) {
-    startCrystalTenPull(shard, crystalVfxByShard[shard]);
+    startCrystalTenPull(shard, crystalVfxByShard[shard], shard === 'ancient' ? 1 : 10);
   }
 
   function showSlotAsCard(fast, clickSound) {
@@ -755,12 +769,12 @@ async function boot() {
   preloadCrystalAudio();
   preloadCardAppearAudio();
   await runStartupLoader({
-    effects: [crystalVfx, crystalRedVfx, crystalVoidVfx],
+    effects: [crystalVfx, crystalRedVfx, crystalVoidVfx, crystalZirconVfx],
     audio: [preloadCrystalAudio, preloadCardAppearAudio],
   });
 
   crystalSlots = createCrystalSlots({
-    onTap: (shard) => startCrystalTenPull(shard, crystalVfxByShard[shard]),
+    onTap: (shard) => startCrystalTenPull(shard, crystalVfxByShard[shard], shard === 'zircon' || shard === 'ancient' ? 1 : 10),
     onTapSingle: (shard) => startCrystalTenPull(shard, crystalVfxByShard[shard], 1),
     onPick: (shard) => startPickerPull(shard),
     haptic: hapticImpact,
@@ -784,7 +798,7 @@ async function boot() {
   window.addEventListener('keydown', unlockCrystalAudio, { capture: true });
   // Предзагружаем текстуры всех трёх кристаллов и осколков в фоне сразу на старте,
   // чтобы первое вскрытие не ждало скачивания PNG и не рассинхронизировалось со звуком.
-  Promise.allSettled([crystalVfx.load(), crystalRedVfx.load(), crystalVoidVfx.load()]);
+  Promise.allSettled([crystalVfx.load(), crystalRedVfx.load(), crystalVoidVfx.load(), crystalZirconVfx.load()]);
   applyShard(shardId, false);
 
   sideDrawers = createSideDrawers({
@@ -1288,6 +1302,7 @@ async function boot() {
     crystalVfx.update(dt);
     crystalRedVfx.update(dt);
     crystalVoidVfx.update(dt);
+    crystalZirconVfx.update(dt);
     if (shake > 0) {
       shake = Math.max(0, shake - dt * 40);
       root.position.set(root.baseX + (Math.random() - 0.5) * shake, root.baseY + (Math.random() - 0.5) * shake);

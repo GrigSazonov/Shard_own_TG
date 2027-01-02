@@ -18,15 +18,19 @@ const ASSET_BASE = (import.meta.env.VITE_ASSET_BASE || './assets').replace(/\/+$
 
 /** Ancient shards drop the colored suits, Void shards only the dark one, Mythical shards drop all suits including mythicals. */
 export function splitByShard(pool) {
-  const out = { ancient: {}, void: {}, mythical: {} };
+  const out = { ancient: {}, void: {}, mythical: {}, zircon: {} };
   for (const [rarity, list] of Object.entries(pool)) {
     if (rarity === 'mythical') {
       out.mythical.mythical = list;
+      out.zircon.mythical = list;
       continue;
     }
     out.void[rarity] = list.filter((h) => h.suit === DARK_SUIT);
     out.ancient[rarity] = list.filter((h) => h.suit !== DARK_SUIT);
     out.mythical[rarity] = list.filter((h) => h.suit !== DARK_SUIT);
+    if (rarity === 'epic') {
+      out.zircon.epic = list;
+    }
   }
   return out;
 }

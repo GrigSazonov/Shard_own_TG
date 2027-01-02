@@ -15,7 +15,7 @@ const DECODE_TIMEOUT_MS = 10000;
 const DECODE_PHASE_TIMEOUT_MS = 20000; // максимум ожидания декодирования после скачивания
 const DOWNLOAD_SHARE = 0.9; // 0..90% — скачивание, 90..100% — декодирование
 
-const VFX_SHARDS = { yellow: [9, 9], red: [9, 9], void: [8, 8] };
+const VFX_SHARDS = { yellow: [9, 9], red: [9, 9], void: [8, 8], zircon: [9] };
 
 function vfxList() {
   const vfx = [];
