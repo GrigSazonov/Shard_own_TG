@@ -155,7 +155,7 @@ button.set.collection {
   border-radius: 12px 0 0 12px;
   box-shadow: inset 4px 0 0 #c9a24a, -10px 0 28px rgba(0, 0, 0, 0.55), 0 10px 40px #000;
   transform: translateX(calc(100% - var(--pull)));
-  transition: transform 0.38s cubic-bezier(0.22, 0.8, 0.28, 1), width 0.42s ease, left 0.42s ease, right 0.42s ease, border-radius 0.42s ease, background 0.2s ease, box-shadow 0.2s ease;
+  transition: none;
 }
 
 #collection.is-dragging .col-sheet {
@@ -171,7 +171,7 @@ button.set.collection {
   border-radius: 10px;
   box-shadow: 0 10px 40px #000;
   transform: translateX(var(--shift));
-  transition: transform 0.38s cubic-bezier(0.22, 0.8, 0.28, 1), width 0.42s ease, left 0.42s ease, right 0.42s ease, border-radius 0.42s ease, background 0.2s ease, box-shadow 0.2s ease;
+  transition: none;
 }
 
 #collection.is-leaving .col-sheet {
@@ -1340,7 +1340,7 @@ border-radius: 0 8px 8px 0;
   border-radius: 0 12px 12px 0;
   box-shadow: inset -4px 0 0 #c9a24a, 10px 0 28px rgba(0, 0, 0, 0.55), 0 10px 40px #000;
   transform: translateX(-100%);
-  transition: transform 0.38s cubic-bezier(0.22, 0.8, 0.28, 1), width 0.42s ease, left 0.42s ease, right 0.42s ease, border-radius 0.42s ease, background 0.2s ease, box-shadow 0.2s ease;
+  transition: none;
 }
 
 #left-drawer.is-pulled .left-sheet {
@@ -1468,7 +1468,7 @@ border-radius: 0 8px 8px 0;
   background: #0b141a;
   border-radius: 10px;
   box-shadow: 0 10px 40px #000;
-  transition: none;
+  transition: none !important;
 }
 
 #collection .col-sheet {
