@@ -1291,20 +1291,22 @@ button.side-tab::before {
   bottom: 24px;
   width: 10px;
   box-sizing: border-box;
-  background: rgba(5, 10, 14, 0.22);
-  border: 1px solid rgba(201, 162, 74, 0.30);
-  box-shadow: 0 0 6px rgba(201, 162, 74, 0.08);
+  background: #122029;
+  border: 1px solid #3d5d6c;
+  opacity: 1;
   pointer-events: none;
 }
 
 button.side-tab-right::before {
   right: 0;
+  box-shadow: inset 2px 0 0 #c9a24a, -6px 0 18px rgba(0, 0, 0, 0.55);
   border-right: 0;
 border-radius: 8px 0 0 8px;
 }
 
 button.side-tab-left::before {
   left: 0;
+  box-shadow: inset -2px 0 0 #c9a24a, 6px 0 18px rgba(0, 0, 0, 0.55);
   border-left: 0;
 border-radius: 0 8px 8px 0;
 }
